@@ -12,8 +12,8 @@ public final class LocalNotificationService {
     public func requestAuthorization() async -> Bool {
         #if canImport(UserNotifications)
         let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        switch settings.authorizationStatus {
+        let status = await Self.fetchAuthorizationStatus()
+        switch status {
         case .authorized, .provisional, .ephemeral:
             return true
         case .notDetermined:
@@ -67,13 +67,12 @@ public final class LocalNotificationService {
     public func notifyDownloadCompleted(title: String) {
         #if canImport(UserNotifications)
         Task {
-            let center = UNUserNotificationCenter.current()
-            let settings = await center.notificationSettings()
-            guard settings.authorizationStatus == .authorized
-                    || settings.authorizationStatus == .provisional else {
+            let status = await Self.fetchAuthorizationStatus()
+            guard status == .authorized || status == .provisional else {
                 return
             }
 
+            let center = UNUserNotificationCenter.current()
             let content = UNMutableNotificationContent()
             content.title = "İndirme Tamamlandı"
             content.body = "\(title) çevrimdışı izlenmeye hazır."
@@ -94,13 +93,12 @@ public final class LocalNotificationService {
     public func notifyDownloadFailed(title: String, error: String) {
         #if canImport(UserNotifications)
         Task {
-            let center = UNUserNotificationCenter.current()
-            let settings = await center.notificationSettings()
-            guard settings.authorizationStatus == .authorized
-                    || settings.authorizationStatus == .provisional else {
+            let status = await Self.fetchAuthorizationStatus()
+            guard status == .authorized || status == .provisional else {
                 return
             }
 
+            let center = UNUserNotificationCenter.current()
             let content = UNMutableNotificationContent()
             content.title = "İndirme Başarısız"
             content.body = "\(title) indirilemedi: \(error)"
@@ -117,4 +115,11 @@ public final class LocalNotificationService {
         _ = (title, error)
         #endif
     }
+
+    #if canImport(UserNotifications)
+    private nonisolated static func fetchAuthorizationStatus() async -> UNAuthorizationStatus {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus
+    }
+    #endif
 }

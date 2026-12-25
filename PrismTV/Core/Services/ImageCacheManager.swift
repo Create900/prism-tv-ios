@@ -11,7 +11,8 @@ public typealias PrismPlatformImage = NSImage
 import SwiftUI
 #endif
 
-public final class ImageCacheManager: @unchecked Sendable {
+@MainActor
+public final class ImageCacheManager {
     public static let shared = ImageCacheManager()
     public static let maxDiskBytes: Int64 = 250 * 1024 * 1024
 
@@ -51,7 +52,8 @@ public final class ImageCacheManager: @unchecked Sendable {
         }
 
         let fileURL = diskFileURL(for: url)
-        if let diskImage = await readImageFromDisk(at: fileURL) {
+        if let diskData = await readDiskData(at: fileURL),
+           let diskImage = PrismPlatformImage(data: diskData) {
             memoryCache.setObject(diskImage, forKey: key, cost: imageCost(diskImage))
             return diskImage
         }
@@ -99,11 +101,10 @@ public final class ImageCacheManager: @unchecked Sendable {
         return diskDirectory.appendingPathComponent(filename)
     }
 
-    private func readImageFromDisk(at fileURL: URL) async -> PrismPlatformImage? {
+    private func readDiskData(at fileURL: URL) async -> Data? {
         await withCheckedContinuation { continuation in
             ioQueue.async {
-                guard let data = try? Data(contentsOf: fileURL),
-                      let image = PrismPlatformImage(data: data) else {
+                guard let data = try? Data(contentsOf: fileURL) else {
                     continuation.resume(returning: nil)
                     return
                 }
@@ -112,7 +113,7 @@ public final class ImageCacheManager: @unchecked Sendable {
                     [.modificationDate: Date()],
                     ofItemAtPath: fileURL.path
                 )
-                continuation.resume(returning: image)
+                continuation.resume(returning: data)
             }
         }
     }

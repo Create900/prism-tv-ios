@@ -4,11 +4,11 @@ public actor M3UParser {
     public init() {}
 
     public func parse(text: String, sourceID: String) async -> [StreamItem] {
-        var collected: [StreamItem] = []
+        let collector = StreamBatchCollector()
         _ = try? await parse(text: text, sourceID: sourceID, batchSize: 5_000) { batch in
-            collected.append(contentsOf: batch)
+            await collector.append(batch)
         }
-        return collected
+        return await collector.items
     }
 
     public func parse(
@@ -496,4 +496,12 @@ public actor M3UParser {
         pattern: #"\s*(?:\(\d{4}\)|\[(?:4K|QHD|FHD|HD|UHD|SD|TR|DUBLAJ|ALTYAZI)[^\]]*\])"#,
         options: [.caseInsensitive]
     )
+}
+
+private actor StreamBatchCollector {
+    var items: [StreamItem] = []
+
+    func append(_ batch: [StreamItem]) {
+        items.append(contentsOf: batch)
+    }
 }

@@ -480,20 +480,25 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
     private func extractVideoMetadata() {
         guard let asset = player.currentItem?.asset else { return }
         Task { [weak self] in
-            guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return }
-            let size = try? await track.load(.naturalSize)
-            let fps = try? await track.load(.nominalFrameRate)
-            await MainActor.run {
-                guard let self else { return }
-                if let size {
-                    self.snapshot.videoWidth = Int(abs(size.width))
-                    self.snapshot.videoHeight = Int(abs(size.height))
-                }
-                if let fps, fps > 0 {
-                    self.snapshot.estimatedFPS = Double(fps).rounded()
-                }
+            let metrics = await Self.loadVideoTrackMetrics(asset: asset)
+            guard let self else { return }
+            if let size = metrics.size {
+                self.snapshot.videoWidth = Int(abs(size.width))
+                self.snapshot.videoHeight = Int(abs(size.height))
+            }
+            if let fps = metrics.fps, fps > 0 {
+                self.snapshot.estimatedFPS = Double(fps).rounded()
             }
         }
+    }
+
+    private nonisolated static func loadVideoTrackMetrics(asset: AVAsset) async -> (size: CGSize?, fps: Float?) {
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first else {
+            return (nil, nil)
+        }
+        let size = try? await track.load(.naturalSize)
+        let fps = try? await track.load(.nominalFrameRate)
+        return (size, fps)
     }
 
     private static func optionID(_ option: AVMediaSelectionOption) -> String {
