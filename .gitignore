@@ -1,0 +1,15 @@
+# macOS / Xcode / SwiftPM artifacts
+.DS_Store
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+.build/
+.swiftpm/
+DerivedData/
+build/
+Payload/
+*.ipa
+
+# Local review packages & text exports (kept locally on disk)
+PrismTV/Inceleme/
+PrismTV/*.txt

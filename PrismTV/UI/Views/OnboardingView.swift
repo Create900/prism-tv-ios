@@ -1,0 +1,342 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+public struct OnboardingView: View {
+    @Bindable private var viewModel: PlaylistViewModel
+    @State private var revealPassword: Bool = false
+    @State private var isFileImporterOpen: Bool = false
+
+    private let onImportCompleted: () -> Void
+
+    public init(
+        viewModel: PlaylistViewModel,
+        onImportCompleted: @escaping () -> Void = {}
+    ) {
+        self.viewModel = viewModel
+        self.onImportCompleted = onImportCompleted
+    }
+
+    public var body: some View {
+        ZStack {
+            AmbientAuraBackground(tint: PrismColors.primaryContainer, topHeight: 380)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 24) {
+                    headerEmblem
+                        .padding(.top, 28)
+
+                    sourceTypeSwitcher
+
+                    formFieldsCard
+
+                    if let error = viewModel.errorMessage, !error.isEmpty {
+                        errorBanner(error)
+                    }
+
+                    connectButton
+
+                    footerPrivacyNote
+                        .padding(.bottom, 28)
+                }
+                .padding(.horizontal, PrismSpacing.pageMargin)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
+            if viewModel.isImporting {
+                CatalogImportPopupView(viewModel: viewModel)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .zIndex(20)
+            }
+        }
+        .animation(PrismMotion.surfaceSpring, value: viewModel.isImporting)
+        .animation(PrismMotion.stateChange, value: viewModel.selectedSourceType)
+        .preferredColorScheme(.dark)
+        .fileImporter(
+            isPresented: $isFileImporterOpen,
+            allowedContentTypes: [.item]
+        ) { result in
+            switch result {
+            case .success(let url):
+                viewModel.importLocalM3UFile(url: url, onSuccess: onImportCompleted)
+            case .failure(let error):
+                viewModel.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: - Subviews
+
+    private var headerEmblem: some View {
+        VStack(spacing: 14) {
+            Image("PrismBrandMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [PrismColors.specularTop, PrismColors.subtleBorder],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.75
+                        )
+                )
+                .shadow(color: PrismColors.primaryContainer.opacity(0.24), radius: 22, y: 6)
+
+            VStack(spacing: 6) {
+                Text("Yayın Kaynağını Bağla")
+                    .font(PrismTypography.headlineMedium)
+                    .foregroundStyle(PrismColors.textPrimary)
+
+                Text("Kendi Xtream Codes veya M3U bağlantınızla başlayın.")
+                    .font(PrismTypography.bodyMedium)
+                    .foregroundStyle(PrismColors.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    private var sourceTypeSwitcher: some View {
+        HStack(spacing: 6) {
+            sourceSegmentPill(title: "Xtream Codes", type: .xtreamCodes)
+            sourceSegmentPill(title: "M3U Bağlantısı", type: .m3uURL)
+        }
+        .padding(4)
+        .background(
+            Capsule()
+                .fill(PrismColors.surfaceLow)
+                .overlay(Capsule().strokeBorder(PrismColors.subtleBorder, lineWidth: 0.75))
+        )
+    }
+
+    private func sourceSegmentPill(title: String, type: PlaylistSourceType) -> some View {
+        let isSelected = viewModel.selectedSourceType == type
+        return Button {
+            viewModel.selectedSourceType = type
+        } label: {
+            Text(title)
+                .font(PrismTypography.labelLarge)
+                .foregroundStyle(isSelected ? PrismColors.textPrimary : PrismColors.textSecondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(PrismColors.surfaceHighest)
+                            .overlay(
+                                Capsule().strokeBorder(PrismColors.specularTop, lineWidth: 0.75)
+                            )
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var formFieldsCard: some View {
+        VStack(spacing: 12) {
+            recessedField(
+                icon: "tag",
+                placeholder: "Liste Adı (ör. Ev IPTV)",
+                text: $viewModel.nameInput,
+                capitalization: .words
+            )
+
+            if viewModel.selectedSourceType == .xtreamCodes {
+                recessedField(
+                    icon: "server.rack",
+                    placeholder: "Sunucu Adresi (ör. http://sunucu:8080)",
+                    text: $viewModel.xtreamHostInput,
+                    keyboardType: .URL
+                )
+
+                recessedField(
+                    icon: "person",
+                    placeholder: "Kullanıcı Adı",
+                    text: $viewModel.xtreamUsernameInput
+                )
+
+                recessedPasswordField
+            } else {
+                recessedField(
+                    icon: "link",
+                    placeholder: "M3U / M3U8 Bağlantı Adresi",
+                    text: $viewModel.m3uURLInput,
+                    keyboardType: .URL
+                )
+
+                Button {
+                    isFileImporterOpen = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.badge.plus")
+                            .font(.system(size: 14, weight: .medium))
+                        Text("Cihazdan .m3u / .m3u8 Dosyası Seç")
+                            .font(PrismTypography.labelLarge)
+                    }
+                    .foregroundStyle(PrismColors.primaryAccent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .prismGlass(in: RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous), interactive: true)
+                }
+                .buttonStyle(PrismScaleButtonStyle())
+            }
+
+            Button {
+                withAnimation(PrismMotion.surfaceSpring) {
+                    viewModel.isEPGExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "calendar.badge.clock")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(PrismColors.primaryAccent)
+                    Text("EPG Rehberi Ekle (İsteğe Bağlı)")
+                        .font(PrismTypography.labelMedium)
+                        .foregroundStyle(PrismColors.textSecondary)
+                    Spacer()
+                    Image(systemName: viewModel.isEPGExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(PrismColors.textMuted)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+            .buttonStyle(.plain)
+
+            if viewModel.isEPGExpanded {
+                recessedField(
+                    icon: "tv.and.mediabox",
+                    placeholder: "XMLTV EPG Bağlantısı",
+                    text: $viewModel.epgURLInput,
+                    keyboardType: .URL
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private func recessedField(
+        icon: String,
+        placeholder: String,
+        text: Binding<String>,
+        keyboardType: UIKeyboardType = .default,
+        capitalization: TextInputAutocapitalization = .never
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(PrismColors.textSecondary)
+                .frame(width: 20)
+
+            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(PrismColors.textMuted))
+                .font(PrismTypography.bodyLarge)
+                .foregroundStyle(PrismColors.textPrimary)
+                .keyboardType(keyboardType)
+                .textInputAutocapitalization(capitalization)
+                .autocorrectionDisabled()
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 50)
+        .background(
+            RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                .fill(PrismColors.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                        .strokeBorder(PrismColors.hairline, lineWidth: 0.75)
+                )
+        )
+    }
+
+    private var recessedPasswordField: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "lock")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(PrismColors.textSecondary)
+                .frame(width: 20)
+
+            Group {
+                if revealPassword {
+                    TextField("", text: $viewModel.xtreamPasswordInput, prompt: Text("Parola").foregroundStyle(PrismColors.textMuted))
+                } else {
+                    SecureField("", text: $viewModel.xtreamPasswordInput, prompt: Text("Parola").foregroundStyle(PrismColors.textMuted))
+                }
+            }
+            .font(PrismTypography.bodyLarge)
+            .foregroundStyle(PrismColors.textPrimary)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+
+            Button {
+                revealPassword.toggle()
+            } label: {
+                Image(systemName: revealPassword ? "eye.slash" : "eye")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(PrismColors.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(revealPassword ? "Parolayı Gizle" : "Parolayı Göster")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 50)
+        .background(
+            RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                .fill(PrismColors.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                        .strokeBorder(PrismColors.hairline, lineWidth: 0.75)
+                )
+        )
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 14))
+                .foregroundStyle(PrismColors.destructiveRed)
+            Text(message)
+                .font(PrismTypography.bodyMedium)
+                .foregroundStyle(PrismColors.destructiveRed)
+            Spacer()
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                .fill(PrismColors.destructiveRed.opacity(0.12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                        .strokeBorder(PrismColors.destructiveRed.opacity(0.32), lineWidth: 0.75)
+                )
+        )
+    }
+
+    private var connectButton: some View {
+        Button {
+            viewModel.connectAndImport(onSuccess: onImportCompleted)
+        } label: {
+            Text("Bağlan ve Kataloğu Yükle")
+                .font(PrismTypography.titleMedium)
+                .fontWeight(.semibold)
+                .foregroundStyle(PrismColors.oledBlack)
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(
+                    Capsule()
+                        .fill(viewModel.canSubmitForm ? Color.white : Color.white.opacity(0.36))
+                )
+        }
+        .buttonStyle(PrismScaleButtonStyle())
+        .disabled(!viewModel.canSubmitForm || viewModel.isImporting)
+        .padding(.top, 4)
+    }
+
+    private var footerPrivacyNote: some View {
+        Text("PrismTV hazır yayın içermez. Bilgileriniz yalnızca cihazınızda saklanır.")
+            .font(PrismTypography.bodyMedium)
+            .foregroundStyle(PrismColors.textMuted)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+    }
+}

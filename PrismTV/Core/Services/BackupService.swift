@@ -1,0 +1,359 @@
+import Foundation
+#if canImport(SwiftData)
+import SwiftData
+#endif
+
+public enum BackupError: Error, LocalizedError, Equatable, Sendable {
+    case corruptedData(String)
+    case unsupportedSchemaVersion(Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .corruptedData(let detail):
+            return "Yedek dosyası okunamadı veya bozuk: \(detail)"
+        case .unsupportedSchemaVersion(let version):
+            return "Desteklenmeyen yedek sürümü (v\(version))."
+        }
+    }
+}
+
+public struct BackupPlaylistSourceDTO: Codable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+    public let sourceTypeRaw: String
+    public let m3uURLString: String?
+    public let xtreamHost: String?
+    public let xtreamUsername: String?
+    public let xtreamPasswordSecret: String?
+    public let epgURLString: String?
+    public let isActive: Bool
+    public let liveCount: Int
+    public let movieCount: Int
+    public let seriesCount: Int
+    public let createdAt: Date
+
+    public init(
+        id: String,
+        name: String,
+        sourceTypeRaw: String,
+        m3uURLString: String? = nil,
+        xtreamHost: String? = nil,
+        xtreamUsername: String? = nil,
+        xtreamPasswordSecret: String? = nil,
+        epgURLString: String? = nil,
+        isActive: Bool = false,
+        liveCount: Int = 0,
+        movieCount: Int = 0,
+        seriesCount: Int = 0,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.name = name
+        self.sourceTypeRaw = sourceTypeRaw
+        self.m3uURLString = m3uURLString
+        self.xtreamHost = xtreamHost
+        self.xtreamUsername = xtreamUsername
+        self.xtreamPasswordSecret = xtreamPasswordSecret
+        self.epgURLString = epgURLString
+        self.isActive = isActive
+        self.liveCount = liveCount
+        self.movieCount = movieCount
+        self.seriesCount = seriesCount
+        self.createdAt = createdAt
+    }
+}
+
+public struct BackupFavoriteDTO: Codable, Sendable, Equatable {
+    public let streamID: String
+    public let sourceID: String
+    public let kindRaw: String
+    public let title: String
+    public let posterURLString: String?
+    public let createdAt: Date
+}
+
+public struct BackupWatchProgressDTO: Codable, Sendable, Equatable {
+    public let streamID: String
+    public let sourceID: String
+    public let kindRaw: String
+    public let seriesKey: String?
+    public let seasonNumber: Int?
+    public let episodeNumber: Int?
+    public let title: String
+    public let posterURLString: String?
+    public let positionSeconds: Double
+    public let durationSeconds: Double
+    public let updatedAt: Date
+}
+
+public struct PrismBackupPayload: Codable, Sendable, Equatable {
+    public static let currentSchemaVersion = 1
+
+    public let schemaVersion: Int
+    public let exportedAt: Date
+    public let sources: [BackupPlaylistSourceDTO]
+    public let favorites: [BackupFavoriteDTO]
+    public let watchProgress: [BackupWatchProgressDTO]
+
+    public init(
+        schemaVersion: Int = currentSchemaVersion,
+        exportedAt: Date = Date(),
+        sources: [BackupPlaylistSourceDTO],
+        favorites: [BackupFavoriteDTO],
+        watchProgress: [BackupWatchProgressDTO]
+    ) {
+        self.schemaVersion = schemaVersion
+        self.exportedAt = exportedAt
+        self.sources = sources
+        self.favorites = favorites
+        self.watchProgress = watchProgress
+    }
+}
+
+public struct BackupImportSummary: Equatable, Sendable {
+    public let sourcesRestored: Int
+    public let favoritesRestored: Int
+    public let watchProgressRestored: Int
+
+    public init(sourcesRestored: Int, favoritesRestored: Int, watchProgressRestored: Int) {
+        self.sourcesRestored = sourcesRestored
+        self.favoritesRestored = favoritesRestored
+        self.watchProgressRestored = watchProgressRestored
+    }
+}
+
+#if canImport(SwiftData)
+@MainActor
+public final class BackupService {
+    public static let lastAutoBackupDefaultsKey = "prism_last_auto_backup_timestamp"
+
+    private let modelContext: ModelContext
+
+    public init(modelContext: ModelContext) {
+        self.modelContext = modelContext
+    }
+
+    public static var autoBackupDirectoryURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return docs.appendingPathComponent("PrismTV_Backups", isDirectory: true)
+    }
+
+    public static var autoBackupFileURL: URL {
+        autoBackupDirectoryURL.appendingPathComponent("auto_backup_latest.json")
+    }
+
+    public static var lastAutoBackupDate: Date? {
+        let ts = UserDefaults.standard.double(forKey: lastAutoBackupDefaultsKey)
+        guard ts > 0 else { return nil }
+        return Date(timeIntervalSince1970: ts)
+    }
+
+    @discardableResult
+    public func performAutoBackupIfNeeded(force: Bool = false) -> Bool {
+        let sources = (try? modelContext.fetch(FetchDescriptor<PlaylistSource>())) ?? []
+        guard !sources.isEmpty else { return false }
+
+        if !force, let lastDate = Self.lastAutoBackupDate {
+            if Date().timeIntervalSince(lastDate) < 86_400 {
+                return false
+            }
+        }
+
+        do {
+            let dir = Self.autoBackupDirectoryURL
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let data = try exportBackup(includeSecrets: false)
+            try data.write(to: Self.autoBackupFileURL, options: .atomic)
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastAutoBackupDefaultsKey)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    public func exportBackup(includeSecrets: Bool = false) throws -> Data {
+        let sources = (try? modelContext.fetch(FetchDescriptor<PlaylistSource>())) ?? []
+        let favorites = (try? modelContext.fetch(FetchDescriptor<FavoriteRecord>())) ?? []
+        let progress = (try? modelContext.fetch(FetchDescriptor<WatchProgressRecord>())) ?? []
+
+        let sourceDTOs: [BackupPlaylistSourceDTO] = sources.map { src in
+            let secret: String? = includeSecrets
+                ? (KeychainHelper.loadSecret(account: "xtream_pw_\(src.id)") ?? src.xtreamPassword)
+                : nil
+
+            return BackupPlaylistSourceDTO(
+                id: src.id,
+                name: src.name,
+                sourceTypeRaw: src.sourceTypeRaw,
+                m3uURLString: src.m3uURLString,
+                xtreamHost: src.xtreamHost,
+                xtreamUsername: src.xtreamUsername,
+                xtreamPasswordSecret: secret,
+                epgURLString: src.epgURLString,
+                isActive: src.isActive,
+                liveCount: src.liveCount,
+                movieCount: src.movieCount,
+                seriesCount: src.seriesCount,
+                createdAt: src.createdAt
+            )
+        }
+
+        let favoriteDTOs: [BackupFavoriteDTO] = favorites.map { fav in
+            BackupFavoriteDTO(
+                streamID: fav.streamID,
+                sourceID: fav.sourceID,
+                kindRaw: fav.kindRaw,
+                title: fav.title,
+                posterURLString: fav.posterURLString,
+                createdAt: fav.createdAt
+            )
+        }
+
+        let progressDTOs: [BackupWatchProgressDTO] = progress.map { row in
+            BackupWatchProgressDTO(
+                streamID: row.streamID,
+                sourceID: row.sourceID,
+                kindRaw: row.kindRaw,
+                seriesKey: row.seriesKey,
+                seasonNumber: row.seasonNumber,
+                episodeNumber: row.episodeNumber,
+                title: row.title,
+                posterURLString: row.posterURLString,
+                positionSeconds: row.positionSeconds,
+                durationSeconds: row.durationSeconds,
+                updatedAt: row.updatedAt
+            )
+        }
+
+        let payload = PrismBackupPayload(
+            schemaVersion: PrismBackupPayload.currentSchemaVersion,
+            exportedAt: Date(),
+            sources: sourceDTOs,
+            favorites: favoriteDTOs,
+            watchProgress: progressDTOs
+        )
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(payload)
+    }
+
+    @discardableResult
+    public func importBackup(from data: Data) throws -> BackupImportSummary {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let payload: PrismBackupPayload
+        do {
+            payload = try decoder.decode(PrismBackupPayload.self, from: data)
+        } catch {
+            throw BackupError.corruptedData(error.localizedDescription)
+        }
+
+        guard payload.schemaVersion == PrismBackupPayload.currentSchemaVersion else {
+            throw BackupError.unsupportedSchemaVersion(payload.schemaVersion)
+        }
+
+        let existingSources = (try? modelContext.fetch(FetchDescriptor<PlaylistSource>())) ?? []
+        var sourcesByID = Dictionary(uniqueKeysWithValues: existingSources.map { ($0.id, $0) })
+
+        var sourcesRestored = 0
+        for dto in payload.sources {
+            if let existing = sourcesByID[dto.id] {
+                existing.name = dto.name
+                existing.sourceTypeRaw = dto.sourceTypeRaw
+                existing.m3uURLString = dto.m3uURLString
+                existing.xtreamHost = dto.xtreamHost
+                existing.xtreamUsername = dto.xtreamUsername
+                existing.epgURLString = dto.epgURLString
+                existing.isActive = dto.isActive
+            } else {
+                let record = PlaylistSource(
+                    id: dto.id,
+                    name: dto.name,
+                    sourceType: PlaylistSourceType(rawValue: dto.sourceTypeRaw) ?? .m3uURL,
+                    m3uURLString: dto.m3uURLString,
+                    xtreamHost: dto.xtreamHost,
+                    xtreamUsername: dto.xtreamUsername,
+                    xtreamPassword: nil,
+                    epgURLString: dto.epgURLString,
+                    isActive: dto.isActive,
+                    liveCount: dto.liveCount,
+                    movieCount: dto.movieCount,
+                    seriesCount: dto.seriesCount,
+                    createdAt: dto.createdAt
+                )
+                modelContext.insert(record)
+                sourcesByID[dto.id] = record
+            }
+
+            if let secret = dto.xtreamPasswordSecret, !secret.isEmpty {
+                KeychainHelper.saveSecret(secret, account: "xtream_pw_\(dto.id)")
+            }
+            sourcesRestored += 1
+        }
+
+        let existingFavs = (try? modelContext.fetch(FetchDescriptor<FavoriteRecord>())) ?? []
+        var favIDs = Set(existingFavs.map(\.streamID))
+        var favoritesRestored = 0
+        for dto in payload.favorites where !favIDs.contains(dto.streamID) {
+            let record = FavoriteRecord(
+                streamID: dto.streamID,
+                sourceID: dto.sourceID,
+                kind: StreamKind(rawValue: dto.kindRaw) ?? .movie,
+                title: dto.title,
+                posterURLString: dto.posterURLString,
+                createdAt: dto.createdAt
+            )
+            modelContext.insert(record)
+            favIDs.insert(dto.streamID)
+            favoritesRestored += 1
+        }
+
+        let existingProgress = (try? modelContext.fetch(FetchDescriptor<WatchProgressRecord>())) ?? []
+        var progressByID = Dictionary(uniqueKeysWithValues: existingProgress.map { ($0.streamID, $0) })
+        var progressRestored = 0
+        for dto in payload.watchProgress {
+            if let existing = progressByID[dto.streamID] {
+                if dto.updatedAt > existing.updatedAt {
+                    existing.positionSeconds = dto.positionSeconds
+                    existing.durationSeconds = dto.durationSeconds
+                    existing.updatedAt = dto.updatedAt
+                    progressRestored += 1
+                }
+            } else {
+                let record = WatchProgressRecord(
+                    streamID: dto.streamID,
+                    sourceID: dto.sourceID,
+                    kind: StreamKind(rawValue: dto.kindRaw) ?? .movie,
+                    seriesKey: dto.seriesKey,
+                    seasonNumber: dto.seasonNumber,
+                    episodeNumber: dto.episodeNumber,
+                    title: dto.title,
+                    posterURLString: dto.posterURLString,
+                    positionSeconds: dto.positionSeconds,
+                    durationSeconds: dto.durationSeconds,
+                    updatedAt: dto.updatedAt
+                )
+                modelContext.insert(record)
+                progressByID[dto.streamID] = record
+                progressRestored += 1
+            }
+        }
+
+        let finalSources = (try? modelContext.fetch(FetchDescriptor<PlaylistSource>())) ?? []
+        if let first = finalSources.first, !finalSources.contains(where: \.isActive) {
+            first.isActive = true
+        }
+
+        try modelContext.save()
+        return BackupImportSummary(
+            sourcesRestored: sourcesRestored,
+            favoritesRestored: favoritesRestored,
+            watchProgressRestored: progressRestored
+        )
+    }
+}
+#endif

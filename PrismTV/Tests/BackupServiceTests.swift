@@ -1,0 +1,160 @@
+import XCTest
+#if canImport(SwiftData)
+import SwiftData
+#endif
+#if canImport(PrismTVCore)
+@testable import PrismTVCore
+#else
+@testable import PrismTV
+#endif
+
+#if canImport(SwiftData)
+final class BackupServiceTests: XCTestCase {
+
+    @MainActor
+    private func makeInMemoryContext() throws -> ModelContext {
+        let schema = Schema([
+            PlaylistSource.self,
+            FavoriteRecord.self,
+            WatchProgressRecord.self,
+            OfflineDownloadRecord.self
+        ])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        return container.mainContext
+    }
+
+    @MainActor
+    func testExportAndImportRoundTrip() throws {
+        let sourceContext = try makeInMemoryContext()
+
+        let source = PlaylistSource(
+            id: "src-backup-1",
+            name: "Ev IPTV",
+            sourceType: .m3uURL,
+            m3uURLString: "https://example.invalid/playlist.m3u",
+            epgURLString: "https://example.invalid/epg.xml",
+            isActive: true,
+            liveCount: 2108,
+            movieCount: 46348,
+            seriesCount: 6420
+        )
+        let fav = FavoriteRecord(
+            streamID: "movie-dune-2",
+            sourceID: "src-backup-1",
+            kind: .movie,
+            title: "Dune: Çöl Gezegeni Bölüm İki"
+        )
+        let progress = WatchProgressRecord(
+            streamID: "ep-sev-s2e5",
+            sourceID: "src-backup-1",
+            kind: .series,
+            seriesKey: "src-backup-1_ser_severance",
+            seasonNumber: 2,
+            episodeNumber: 5,
+            title: "Severance · S2 · B5",
+            positionSeconds: 1240,
+            durationSeconds: 2940
+        )
+
+        sourceContext.insert(source)
+        sourceContext.insert(fav)
+        sourceContext.insert(progress)
+        try sourceContext.save()
+
+        let exporter = BackupService(modelContext: sourceContext)
+        let jsonData = try exporter.exportBackup(includeSecrets: false)
+
+        let restoreContext = try makeInMemoryContext()
+        let importer = BackupService(modelContext: restoreContext)
+        let summary = try importer.importBackup(from: jsonData)
+
+        XCTAssertEqual(summary.sourcesRestored, 1)
+        XCTAssertEqual(summary.favoritesRestored, 1)
+        XCTAssertEqual(summary.watchProgressRestored, 1)
+
+        let restoredSources = try restoreContext.fetch(FetchDescriptor<PlaylistSource>())
+        XCTAssertEqual(restoredSources.count, 1)
+        XCTAssertEqual(restoredSources.first?.name, "Ev IPTV")
+
+        let restoredFavs = try restoreContext.fetch(FetchDescriptor<FavoriteRecord>())
+        XCTAssertEqual(restoredFavs.first?.streamID, "movie-dune-2")
+
+        let restoredProgress = try restoreContext.fetch(FetchDescriptor<WatchProgressRecord>())
+        XCTAssertEqual(restoredProgress.first?.positionSeconds, 1240)
+    }
+
+    @MainActor
+    func testIdempotentReimportAvoidsDuplicates() throws {
+        let context = try makeInMemoryContext()
+        let payload = PrismBackupPayload(
+            sources: [
+                BackupPlaylistSourceDTO(
+                    id: "src-1",
+                    name: "Liste",
+                    sourceTypeRaw: PlaylistSourceType.m3uURL.rawValue,
+                    m3uURLString: "https://example.invalid/p.m3u",
+                    isActive: true
+                )
+            ],
+            favorites: [
+                BackupFavoriteDTO(
+                    streamID: "fav-1",
+                    sourceID: "src-1",
+                    kindRaw: StreamKind.live.rawValue,
+                    title: "TRT 1 4K",
+                    posterURLString: nil,
+                    createdAt: Date()
+                )
+            ],
+            watchProgress: []
+        )
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(payload)
+
+        let service = BackupService(modelContext: context)
+        _ = try service.importBackup(from: data)
+        let second = try service.importBackup(from: data)
+
+        XCTAssertEqual(second.favoritesRestored, 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlaylistSource>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<FavoriteRecord>()), 1)
+    }
+
+    @MainActor
+    func testCorruptedJSONThrowsError() throws {
+        let context = try makeInMemoryContext()
+        let service = BackupService(modelContext: context)
+        let invalidData = Data("{not valid json".utf8)
+
+        XCTAssertThrowsError(try service.importBackup(from: invalidData)) { err in
+            guard case BackupError.corruptedData = err else {
+                XCTFail("Expected corruptedData, got \(err)")
+                return
+            }
+        }
+    }
+
+    @MainActor
+    func testUnsupportedSchemaVersionThrowsError() throws {
+        let context = try makeInMemoryContext()
+        let service = BackupService(modelContext: context)
+        let payload = PrismBackupPayload(
+            schemaVersion: 99,
+            sources: [],
+            favorites: [],
+            watchProgress: []
+        )
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(payload)
+
+        XCTAssertThrowsError(try service.importBackup(from: data)) { err in
+            XCTAssertEqual(err as? BackupError, .unsupportedSchemaVersion(99))
+        }
+    }
+}
+#endif
