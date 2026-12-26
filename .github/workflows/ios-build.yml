@@ -20,9 +20,16 @@ concurrency:
 jobs:
   build-and-package:
     name: Swift 6 Core Tests & Unsigned iOS IPA
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 16.4
+        run: |
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          fi
+          xcodebuild -version
 
       - name: Run SwiftPM Core Tests
         run: swift test
@@ -72,11 +79,18 @@ jobs:
 
   ios-simulator-build:
     name: XcodeGen & iOS Simulator Build
-    runs-on: macos-15
+    runs-on: macos-15-intel
     needs: build-and-package
     if: github.event_name == 'workflow_dispatch' && inputs.run_simulator == true
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 16.4
+        run: |
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          fi
+          xcodebuild -version
 
       - name: Cache SPM Packages (VLCKit)
         uses: actions/cache@v4
