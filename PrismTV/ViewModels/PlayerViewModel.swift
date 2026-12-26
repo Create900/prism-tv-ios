@@ -80,6 +80,14 @@ public final class PlayerViewModel {
         if currentItem != nil {
             persistWatchProgress(force: true)
         }
+        let localURL = downloadManager.localPlayableURL(streamID: item.id)
+        guard let targetURL = localURL ?? URL(string: item.streamURL) else {
+            if isPresented {
+                snapshot.state = .failed("Geçersiz veya boş yayın bağlantısı.")
+            }
+            return
+        }
+
         currentItem = item
         currentSeriesTitle = nil
         episodesQueue = []
@@ -99,12 +107,10 @@ public final class PlayerViewModel {
         resetReconnectState()
         cancelNextEpisodeCountdown()
 
-        let localURL = downloadManager.localPlayableURL(streamID: item.id)
         isPlayingOfflineLocalFile = (localURL != nil)
         if !isPlayingOfflineLocalFile {
             downloadManager.pauseForPlayback()
         }
-        guard let targetURL = localURL ?? URL(string: item.streamURL) else { return }
         lastLoadedPlaybackURL = targetURL
 
         engine.load(
@@ -146,6 +152,14 @@ public final class PlayerViewModel {
         if currentItem != nil {
             persistWatchProgress(force: true)
         }
+        let localURL = downloadManager.localPlayableURL(streamID: episode.id)
+        guard let targetURL = localURL ?? URL(string: episode.streamURL) else {
+            if isPresented {
+                snapshot.state = .failed("Geçersiz veya boş bölüm bağlantısı.")
+            }
+            return
+        }
+
         let syntheticItem = StreamItem(
             id: episode.id,
             sourceID: sourceID,
@@ -181,12 +195,10 @@ public final class PlayerViewModel {
         resetReconnectState()
         cancelNextEpisodeCountdown()
 
-        let localURL = downloadManager.localPlayableURL(streamID: episode.id)
         isPlayingOfflineLocalFile = (localURL != nil)
         if !isPlayingOfflineLocalFile {
             downloadManager.pauseForPlayback()
         }
-        guard let targetURL = localURL ?? URL(string: episode.streamURL) else { return }
         lastLoadedPlaybackURL = targetURL
 
         engine.load(

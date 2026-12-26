@@ -40,6 +40,7 @@ public struct SettingsView: View {
     @State private var mediaCacheBytes: Int64 = 0
     @State private var lastAutoBackupDate: Date? = BackupService.lastAutoBackupDate
 
+    private let onChildLockAuthenticated: @MainActor @Sendable () -> Void
     private let onSourceUpdated: @MainActor @Sendable () -> Void
 
     public init(
@@ -48,6 +49,7 @@ public struct SettingsView: View {
         channelListVM: ChannelListViewModel? = nil,
         backupService: BackupService,
         notificationService: LocalNotificationService,
+        onChildLockAuthenticated: @escaping @MainActor @Sendable () -> Void = {},
         onSourceUpdated: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.playlistVM = playlistVM
@@ -55,6 +57,7 @@ public struct SettingsView: View {
         self.channelListVM = channelListVM
         self.backupService = backupService
         self.notificationService = notificationService
+        self.onChildLockAuthenticated = onChildLockAuthenticated
         self.onSourceUpdated = onSourceUpdated
     }
 
@@ -540,6 +543,23 @@ public struct SettingsView: View {
             .onChange(of: groupChannelQualities) { _, enabled in
                 channelListVM?.setChannelQualityGrouping(enabled)
             }
+
+            dividerLine
+
+            Button {
+                HybridPlayerEngine.clearFailoverMemory()
+                statusAlertMessage = "Oynatıcı motor failover belleği sıfırlandı."
+            } label: {
+                HStack {
+                    Label("Motor Failover Belleğini Sıfırla", systemImage: "arrow.triangle.2.circlepath")
+                        .font(PrismTypography.titleMedium)
+                        .foregroundStyle(PrismColors.primaryAccent)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+            .buttonStyle(.plain)
         }
         .onAppear {
             selectedUserAgentPreset = NetworkConfig.currentPreset
@@ -573,7 +593,26 @@ public struct SettingsView: View {
 
             dividerLine
 
-            Toggle(isOn: $childLockEnabled) {
+            Toggle(
+                isOn: Binding(
+                    get: { childLockEnabled },
+                    set: { newValue in
+                        if !newValue {
+                            childLockEnabled = false
+                        } else if !childLockEnabled {
+                            Task { @MainActor in
+                                let ok = await BiometricAuthService().authenticate()
+                                if ok {
+                                    onChildLockAuthenticated()
+                                    childLockEnabled = true
+                                } else {
+                                    statusAlertMessage = "Biyometrik doğrulama tamamlanmadığı için Çocuk Kilidi açılmadı."
+                                }
+                            }
+                        }
+                    }
+                )
+            ) {
                 Label("Çocuk Kilidi", systemImage: "lock.shield")
                     .font(PrismTypography.titleMedium)
                     .foregroundStyle(PrismColors.textPrimary)

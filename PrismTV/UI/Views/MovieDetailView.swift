@@ -2,7 +2,7 @@ import SwiftUI
 
 public struct MovieDetailView: View {
     @Environment(\.dismiss) private var dismiss
-    @Bindable private var viewModel: DetailViewModel
+    @State private var viewModel: DetailViewModel
     @State private var isSynopsisExpanded: Bool = false
 
     private let initialMovie: StreamItem
@@ -12,13 +12,14 @@ public struct MovieDetailView: View {
 
     public init(
         movie: StreamItem,
-        viewModel: DetailViewModel,
+        repository: PlaylistRepository,
+        downloadManager: OfflineDownloadManager,
         onPlayMovie: @escaping (StreamItem, Double) -> Void,
         onSelectSimilar: @escaping (StreamItem) -> Void,
         onSelectActor: @escaping (TMDBCastMember) -> Void = { _ in }
     ) {
         self.initialMovie = movie
-        self.viewModel = viewModel
+        _viewModel = State(initialValue: DetailViewModel(repository: repository, downloadManager: downloadManager))
         self.onPlayMovie = onPlayMovie
         self.onSelectSimilar = onSelectSimilar
         self.onSelectActor = onSelectActor
@@ -65,6 +66,9 @@ public struct MovieDetailView: View {
         .preferredColorScheme(.dark)
         .task(id: initialMovie.id) {
             await viewModel.loadMovie(initialMovie)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .prismPlaybackDidFinish)) { _ in
+            viewModel.refreshEpisodeProgress()
         }
     }
 

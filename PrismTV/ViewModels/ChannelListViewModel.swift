@@ -35,6 +35,7 @@ public final class ChannelListViewModel {
     public private(set) var recentLiveChannels: [StreamItem] = []
     public private(set) var epgMap: [String: ChannelEPGPair] = [:]
     public private(set) var hasMoreLive: Bool = false
+    public private(set) var isLoadingMoreLive: Bool = false
 
     // Movies State
     public private(set) var movieCategories: [CategorySummary] = []
@@ -42,6 +43,7 @@ public final class ChannelListViewModel {
     public private(set) var movieSortOrder: CatalogSortOrder = .defaultOrder
     public private(set) var movies: [StreamItem] = []
     public private(set) var hasMoreMovies: Bool = false
+    public private(set) var isLoadingMoreMovies: Bool = false
 
     // Series State
     public private(set) var seriesCategories: [CategorySummary] = []
@@ -49,6 +51,7 @@ public final class ChannelListViewModel {
     public private(set) var seriesSortOrder: CatalogSortOrder = .defaultOrder
     public private(set) var seriesList: [SeriesSummary] = []
     public private(set) var hasMoreSeries: Bool = false
+    public private(set) var isLoadingMoreSeries: Bool = false
 
     // Personal Shelves & Favorites
     public private(set) var continueWatchingMovies: [WatchProgressRecord] = []
@@ -231,9 +234,16 @@ public final class ChannelListViewModel {
     }
 
     public func loadMoreLiveChannelsIfNeeded(currentItem: StreamItem) async {
+        guard liveChannels.last?.id == currentItem.id else { return }
+        await loadMoreLiveChannels()
+    }
+
+    public func loadMoreLiveChannels() async {
         guard hasMoreLive,
-              let sourceID = activeSourceID,
-              liveChannels.last?.id == currentItem.id else { return }
+              !isLoadingMoreLive,
+              let sourceID = activeSourceID else { return }
+        isLoadingMoreLive = true
+        defer { isLoadingMoreLive = false }
         do {
             let page = try await repository.fetchStreams(
                 sourceID: sourceID,
@@ -243,10 +253,12 @@ public final class ChannelListViewModel {
                 offset: liveOffset,
                 excludedCategories: Array(repository.hiddenCategories())
             )
-            liveChannels.append(contentsOf: page)
+            var existingIDs = Set(liveChannels.map(\.id))
+            let uniquePage = page.filter { existingIDs.insert($0.id).inserted }
+            liveChannels.append(contentsOf: uniquePage)
             liveOffset += page.count
             hasMoreLive = page.count == pageSize
-            await refreshEPG(for: page)
+            await refreshEPG(for: uniquePage)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -295,8 +307,11 @@ public final class ChannelListViewModel {
 
     public func loadMoreMoviesIfNeeded(currentItem: StreamItem) async {
         guard hasMoreMovies,
+              !isLoadingMoreMovies,
               let sourceID = activeSourceID,
               movies.last?.id == currentItem.id else { return }
+        isLoadingMoreMovies = true
+        defer { isLoadingMoreMovies = false }
         do {
             let page = try await repository.fetchStreams(
                 sourceID: sourceID,
@@ -307,7 +322,9 @@ public final class ChannelListViewModel {
                 sortOrder: movieSortOrder,
                 excludedCategories: Array(repository.hiddenCategories())
             )
-            movies.append(contentsOf: page)
+            var existingIDs = Set(movies.map(\.id))
+            let uniquePage = page.filter { existingIDs.insert($0.id).inserted }
+            movies.append(contentsOf: uniquePage)
             movieOffset += page.count
             hasMoreMovies = page.count == pageSize
         } catch {
@@ -357,8 +374,11 @@ public final class ChannelListViewModel {
 
     public func loadMoreSeriesIfNeeded(currentSeries: SeriesSummary) async {
         guard hasMoreSeries,
+              !isLoadingMoreSeries,
               let sourceID = activeSourceID,
               seriesList.last?.id == currentSeries.id else { return }
+        isLoadingMoreSeries = true
+        defer { isLoadingMoreSeries = false }
         do {
             let page = try await repository.fetchSeriesSummaries(
                 sourceID: sourceID,
@@ -368,7 +388,9 @@ public final class ChannelListViewModel {
                 sortOrder: seriesSortOrder,
                 excludedCategories: Array(repository.hiddenCategories())
             )
-            seriesList.append(contentsOf: page)
+            var existingIDs = Set(seriesList.map(\.id))
+            let uniquePage = page.filter { existingIDs.insert($0.id).inserted }
+            seriesList.append(contentsOf: uniquePage)
             seriesOffset += page.count
             hasMoreSeries = page.count == pageSize
         } catch {

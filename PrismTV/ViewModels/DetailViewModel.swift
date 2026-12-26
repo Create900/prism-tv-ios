@@ -1,13 +1,17 @@
 import Foundation
 import Observation
 
+public extension Notification.Name {
+    static let prismPlaybackDidFinish = Notification.Name("com.prismtv.ios.playbackDidFinish")
+}
+
 @Observable
 @MainActor
 public final class DetailViewModel {
     private let repository: PlaylistRepository
     private let downloadManager: OfflineDownloadManager
     private let tmdbService = TMDBService()
-    private var observerID: UUID?
+    nonisolated(unsafe) private var observerID: UUID?
 
     // Movie State
     public private(set) var movie: StreamItem?
@@ -37,6 +41,15 @@ public final class DetailViewModel {
         self.downloadManager = downloadManager
         self.observerID = downloadManager.addObserver { [weak self] in
             self?.refreshDownloadStates()
+        }
+    }
+
+    deinit {
+        if let id = observerID {
+            let manager = downloadManager
+            Task { @MainActor in
+                manager.removeObserver(id)
+            }
         }
     }
 

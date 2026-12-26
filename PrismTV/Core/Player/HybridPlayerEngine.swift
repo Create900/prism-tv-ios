@@ -29,6 +29,13 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     }
 
     private static let failoverMemoryDefaultsKey = "prism_engine_failover_memory"
+    private static let failoverMemoryTimestampKey = "prism_engine_failover_memory_ts"
+    private static let failoverMemoryTTLSeconds: TimeInterval = 7 * 86_400
+
+    public static func clearFailoverMemory() {
+        UserDefaults.standard.removeObject(forKey: failoverMemoryDefaultsKey)
+        UserDefaults.standard.removeObject(forKey: failoverMemoryTimestampKey)
+    }
 
     public let avEngine = AVPlayerEngine(ownsAudioSession: false)
     #if os(iOS) && canImport(KSPlayer)
@@ -60,6 +67,8 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     private var latestObservedTimeSeconds: Double = 0
     private var lastContainerFormat: StreamContainerFormat = .other
     private var lastMetadata: (title: String, subtitle: String?, isLive: Bool)?
+    private var desiredAspectMode: PlayerAspectMode = .fit
+    private var desiredPlaybackRate: Float = 1.0
     private var isPerformingFailoverTransition: Bool = false
 
     public var onSnapshotChange: (@MainActor (PlayerSnapshot) -> Void)?
@@ -257,6 +266,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
         isPerformingFailoverTransition = false
         failReasons = []
         lastLoadURL = nil
+        onSnapshotChange?(PlayerSnapshot(aspectMode: desiredAspectMode))
     }
 
     public func seek(to seconds: Double) {
@@ -273,6 +283,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     }
 
     public func setPlaybackRate(_ rate: Float) {
+        desiredPlaybackRate = rate
         activeEngine.setPlaybackRate(rate)
     }
 
@@ -281,6 +292,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     }
 
     public func setAspectMode(_ mode: PlayerAspectMode) {
+        desiredAspectMode = mode
         activeEngine.setAspectMode(mode)
     }
 
@@ -345,12 +357,24 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
                 ? [.ksPlayer, .vlcKit, .avPlayer]
                 : [.avPlayer, .ksPlayer, .vlcKit]
 
+            let nowTS = Date().timeIntervalSince1970
             if let dict = UserDefaults.standard.dictionary(forKey: Self.failoverMemoryDefaultsKey) as? [String: String],
                let raw = dict[memoryKey],
-               let remembered = ActivePlayerBackend(rawValue: raw),
-               let idx = order.firstIndex(of: remembered) {
-                order.remove(at: idx)
-                order.insert(remembered, at: 0)
+               let remembered = ActivePlayerBackend(rawValue: raw) {
+                let tsDict = (UserDefaults.standard.dictionary(forKey: Self.failoverMemoryTimestampKey) as? [String: Double]) ?? [:]
+                let recordedTS = tsDict[memoryKey] ?? 0
+                if (recordedTS == 0 || (nowTS - recordedTS) <= Self.failoverMemoryTTLSeconds),
+                   let idx = order.firstIndex(of: remembered) {
+                    order.remove(at: idx)
+                    order.insert(remembered, at: 0)
+                } else {
+                    var cleanedDict = dict
+                    cleanedDict.removeValue(forKey: memoryKey)
+                    UserDefaults.standard.set(cleanedDict, forKey: Self.failoverMemoryDefaultsKey)
+                    var cleanedTS = tsDict
+                    cleanedTS.removeValue(forKey: memoryKey)
+                    UserDefaults.standard.set(cleanedTS, forKey: Self.failoverMemoryTimestampKey)
+                }
             }
         }
 
@@ -391,6 +415,10 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
             startTimeSeconds: startTimeSeconds,
             containerFormat: containerFormat
         )
+        activeEngine.setAspectMode(desiredAspectMode)
+        if !isLive && desiredPlaybackRate != 1.0 {
+            activeEngine.setPlaybackRate(desiredPlaybackRate)
+        }
         if let meta = lastMetadata {
             activeEngine.updateNowPlayingMetadata(title: meta.title, subtitle: meta.subtitle, isLive: meta.isLive)
         }
@@ -437,10 +465,13 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
 
     private func rememberWinningBackend(_ backend: ActivePlayerBackend, forKey key: String) {
         var dict = (UserDefaults.standard.dictionary(forKey: Self.failoverMemoryDefaultsKey) as? [String: String]) ?? [:]
+        var tsDict = (UserDefaults.standard.dictionary(forKey: Self.failoverMemoryTimestampKey) as? [String: Double]) ?? [:]
         if dict[key] != backend.rawValue {
             dict[key] = backend.rawValue
             UserDefaults.standard.set(dict, forKey: Self.failoverMemoryDefaultsKey)
         }
+        tsDict[key] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(tsDict, forKey: Self.failoverMemoryTimestampKey)
     }
 }
 
@@ -448,6 +479,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
 @MainActor
 private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPlayerDelegate {
     private let vlcPlayer = VLCMediaPlayer()
+    private weak var drawableView: UIView?
     private var pendingStartTimeSeconds: Double = 0
     private var didApplyInitialSeek = false
     private var didApplyPreferredTracks = false
@@ -471,7 +503,9 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
     }
 
     func attachDrawable(_ view: UIView?) {
+        drawableView = view
         vlcPlayer.drawable = view
+        applyAspectModeToPlayer(snapshot.aspectMode)
     }
 
     func load(
@@ -542,6 +576,8 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
         vlcPlayer.stop()
         vlcPlayer.media = nil
         vlcPlayer.videoAspectRatio = nil
+        vlcPlayer.scaleFactor = 0
+        drawableView?.transform = .identity
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         snapshot = PlayerSnapshot(aspectMode: snapshot.aspectMode)
     }
@@ -606,17 +642,36 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
     }
 
     private func applyAspectModeToPlayer(_ mode: PlayerAspectMode) {
+        let containerSize = drawableView?.superview?.bounds.size ?? drawableView?.bounds.size ?? .zero
         switch mode {
         case .fit:
             vlcPlayer.videoAspectRatio = nil
+            vlcPlayer.scaleFactor = 0
+            drawableView?.transform = .identity
         case .fill:
-            let bounds = UIScreen.main.bounds
-            let longSide = max(bounds.width, bounds.height)
-            let shortSide = max(1, min(bounds.width, bounds.height))
-            let scaledWidth = max(195, Int(((longSide / shortSide) * 100.0).rounded()))
-            vlcPlayer.videoAspectRatio = "\(scaledWidth):100"
+            vlcPlayer.videoAspectRatio = nil
+            vlcPlayer.scaleFactor = 0
+            if containerSize.width > 0 && containerSize.height > 0 {
+                let containerRatio = Double(containerSize.width / containerSize.height)
+                let videoRatio: Double
+                if let w = snapshot.videoWidth, let h = snapshot.videoHeight, w > 0, h > 0 {
+                    videoRatio = Double(w) / Double(h)
+                } else {
+                    videoRatio = 16.0 / 9.0
+                }
+                let scale = min(max(max(containerRatio / videoRatio, videoRatio / containerRatio), 1.0), 2.2)
+                drawableView?.transform = CGAffineTransform(scaleX: scale, y: scale)
+            } else {
+                drawableView?.transform = .identity
+            }
         case .stretch:
-            vlcPlayer.videoAspectRatio = "195:90"
+            drawableView?.transform = .identity
+            vlcPlayer.scaleFactor = 0
+            if containerSize.width > 0 && containerSize.height > 0 {
+                vlcPlayer.videoAspectRatio = "\(Int(containerSize.width.rounded())):\(Int(containerSize.height.rounded()))"
+            } else {
+                vlcPlayer.videoAspectRatio = "195:90"
+            }
         }
     }
 
@@ -644,6 +699,11 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
                 self.snapshot.state = .buffering
             case .playing:
                 self.snapshot.state = .playing
+                let vSize = self.vlcPlayer.videoSize
+                if vSize.width > 0 && vSize.height > 0 {
+                    self.snapshot.videoWidth = Int(vSize.width.rounded())
+                    self.snapshot.videoHeight = Int(vSize.height.rounded())
+                }
                 self.applyAspectModeToPlayer(self.snapshot.aspectMode)
                 if !self.didApplyInitialSeek && self.pendingStartTimeSeconds > 1 && !self.snapshot.isLive {
                     self.didApplyInitialSeek = true
@@ -661,9 +721,13 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
             case .error:
                 self.snapshot.state = .failed("VLCKit akışı çözümlenemedi.")
             case .stopped:
-                if !self.isExplicitStop && self.snapshot.state == .playing {
-                    self.snapshot.state = .ended
-                    self.refreshNowPlayingInfo()
+                if !self.isExplicitStop && (self.snapshot.state == .playing || self.snapshot.state == .buffering) {
+                    if self.snapshot.isLive {
+                        self.snapshot.state = .failed("Canlı yayın akışı kesildi.")
+                    } else {
+                        self.snapshot.state = .ended
+                        self.refreshNowPlayingInfo()
+                    }
                 }
             case .nothingSpecial, .stopping:
                 break

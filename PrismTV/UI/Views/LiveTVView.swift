@@ -338,7 +338,7 @@ public struct LiveTVView: View {
                                 if let lastID = viewModel.liveChannels.last?.id,
                                    group.variants.contains(where: { $0.id == lastID }) {
                                     Task {
-                                        await viewModel.loadMoreLiveChannelsIfNeeded(currentItem: channel)
+                                        await viewModel.loadMoreLiveChannels()
                                     }
                                 }
                             }

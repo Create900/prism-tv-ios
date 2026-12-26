@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import AVKit
 import Foundation
 #if os(iOS)
@@ -402,10 +402,8 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
         let asset = item.asset
         trackTask?.cancel()
         trackTask = Task { @MainActor [weak self] in
-            async let audioGroupTask = try? asset.loadMediaSelectionGroup(for: .audible)
-            async let subtitleGroupTask = try? asset.loadMediaSelectionGroup(for: .legible)
-            let audioGroup = await audioGroupTask
-            let subtitleGroup = await subtitleGroupTask
+            let audioGroup = try? await asset.loadMediaSelectionGroup(for: .audible)
+            let subtitleGroup = try? await asset.loadMediaSelectionGroup(for: .legible)
 
             guard !Task.isCancelled, let self, self.player.currentItem === item else { return }
 

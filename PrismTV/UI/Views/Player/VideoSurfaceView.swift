@@ -67,7 +67,6 @@ public final class PlayerLayerContainerView: UIView {
     public let vlcSurfaceView: UIView = {
         let view = UIView()
         view.backgroundColor = .clear
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.isHidden = true
         return view
     }()
@@ -75,25 +74,29 @@ public final class PlayerLayerContainerView: UIView {
     public let ksSurfaceView: UIView = {
         let view = UIView()
         view.backgroundColor = .clear
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.isHidden = true
         return view
     }()
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        vlcSurfaceView.frame = bounds
-        ksSurfaceView.frame = bounds
+        clipsToBounds = true
         addSubview(vlcSurfaceView)
         addSubview(ksSurfaceView)
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        vlcSurfaceView.frame = bounds
-        ksSurfaceView.frame = bounds
+        clipsToBounds = true
         addSubview(vlcSurfaceView)
         addSubview(ksSurfaceView)
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        vlcSurfaceView.bounds = bounds
+        vlcSurfaceView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        ksSurfaceView.frame = bounds
     }
 
     public override static var layerClass: AnyClass {

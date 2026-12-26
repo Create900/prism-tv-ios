@@ -34,7 +34,6 @@ final class AppContainer {
     let playlistVM: PlaylistViewModel
     let channelListVM: ChannelListViewModel
     let epgVM: EPGViewModel
-    let detailVM: DetailViewModel
     let archiveVM: ArchiveViewModel
     let playerVM: PlayerViewModel
     let backupService: BackupService
@@ -87,7 +86,6 @@ final class AppContainer {
         self.playlistVM = PlaylistViewModel(repository: repo, backupService: backupSvc)
         self.channelListVM = ChannelListViewModel(repository: repo)
         self.epgVM = EPGViewModel(repository: repo)
-        self.detailVM = DetailViewModel(repository: repo, downloadManager: dlManager)
         self.archiveVM = ArchiveViewModel(downloadManager: dlManager)
         self.playerVM = PlayerViewModel(repository: repo, downloadManager: dlManager, networkMonitor: monitor)
     }
@@ -309,7 +307,7 @@ public struct PrismTVApp: App {
                         if !presented && container.playerVM.isPresented {
                             container.playerVM.close()
                             container.channelListVM.refreshPersonalShelves()
-                            container.detailVM.refreshEpisodeProgress()
+                            NotificationCenter.default.post(name: .prismPlaybackDidFinish, object: nil)
                         }
                     }
                 )
@@ -449,7 +447,8 @@ public struct PrismTVApp: App {
                 case .movieDetail(let movie):
                     MovieDetailView(
                         movie: movie,
-                        viewModel: container.detailVM,
+                        repository: container.repository,
+                        downloadManager: container.downloadManager,
                         onPlayMovie: { chosen, resumeSec in
                             container.playerVM.open(item: chosen, startTimeSeconds: resumeSec)
                         },
@@ -464,7 +463,8 @@ public struct PrismTVApp: App {
                     SeriesDetailView(
                         series: series,
                         sourceID: container.channelListVM.activeSourceID ?? "",
-                        viewModel: container.detailVM,
+                        repository: container.repository,
+                        downloadManager: container.downloadManager,
                         onPlayEpisode: { episode, seriesSummary, allEpisodes, resumeSec in
                             container.playerVM.openEpisode(
                                 episode,
@@ -495,7 +495,10 @@ public struct PrismTVApp: App {
                         archiveVM: container.archiveVM,
                         channelListVM: container.channelListVM,
                         backupService: container.backupService,
-                        notificationService: container.notificationService
+                        notificationService: container.notificationService,
+                        onChildLockAuthenticated: {
+                            isBiometricUnlocked = true
+                        }
                     ) {
                         Task {
                             await container.channelListVM.loadForActiveSource()
