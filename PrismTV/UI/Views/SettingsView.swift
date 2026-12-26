@@ -39,7 +39,7 @@ public struct SettingsView: View {
     @State private var mediaCacheBytes: Int64 = 0
     @State private var lastAutoBackupDate: Date? = BackupService.lastAutoBackupDate
 
-    private let onSourceUpdated: () -> Void
+    private let onSourceUpdated: @MainActor @Sendable () -> Void
 
     public init(
         playlistVM: PlaylistViewModel,
@@ -47,7 +47,7 @@ public struct SettingsView: View {
         channelListVM: ChannelListViewModel? = nil,
         backupService: BackupService,
         notificationService: LocalNotificationService,
-        onSourceUpdated: @escaping () -> Void = {}
+        onSourceUpdated: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.playlistVM = playlistVM
         self.archiveVM = archiveVM
@@ -1007,7 +1007,7 @@ private struct EditSourceSheet: View {
     @Environment(\.dismiss) private var dismiss
     let source: PlaylistSource
     @Bindable var playlistVM: PlaylistViewModel
-    let onSaved: () -> Void
+    let onSaved: @MainActor @Sendable () -> Void
 
     @State private var name: String = ""
     @State private var m3uURL: String = ""
@@ -1109,7 +1109,7 @@ private struct EditSourceSheet: View {
 private struct HiddenCategoriesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var channelListVM: ChannelListViewModel
-    let onChanged: () -> Void
+    let onChanged: @MainActor @Sendable () -> Void
 
     @State private var categories: [CategorySummary] = []
     @State private var searchText: String = ""

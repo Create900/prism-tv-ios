@@ -439,9 +439,6 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
     private var didApplyInitialSeek = false
     private var didApplyPreferredTracks = false
 
-    nonisolated(unsafe) private var aspectRatioCString: UnsafeMutablePointer<CChar>?
-    nonisolated(unsafe) private var cropGeometryCString: UnsafeMutablePointer<CChar>?
-
     private var nowPlayingTitle: String = "PrismTV"
     private var nowPlayingSubtitle: String?
     private var lastNowPlayingSyncTime: TimeInterval = 0
@@ -457,10 +454,6 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
     override init() {
         super.init()
         vlcPlayer.delegate = self
-    }
-
-    deinit {
-        freeAspectPointers()
     }
 
     func attachDrawable(_ view: UIView?) {
@@ -489,7 +482,10 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
             isLive: isLive
         )
 
-        let media = VLCMedia(url: url)
+        guard let media = VLCMedia(url: url) else {
+            snapshot.state = .failed("VLCKit medya nesnesi oluşturulamadı.")
+            return
+        }
         let hwDecodeObj = UserDefaults.standard.object(forKey: "prism_hw_decode")
         let useHW = (hwDecodeObj as? Bool) ?? true
         media.addOptions([
@@ -529,8 +525,6 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
         vlcPlayer.stop()
         vlcPlayer.media = nil
         vlcPlayer.videoAspectRatio = nil
-        vlcPlayer.videoCropGeometry = nil
-        freeAspectPointers()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         snapshot = PlayerSnapshot(aspectMode: snapshot.aspectMode)
     }
@@ -594,36 +588,18 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
         refreshNowPlayingInfo()
     }
 
-    private nonisolated func freeAspectPointers() {
-        if let ptr = aspectRatioCString {
-            free(ptr)
-            aspectRatioCString = nil
-        }
-        if let ptr = cropGeometryCString {
-            free(ptr)
-            cropGeometryCString = nil
-        }
-    }
-
     private func applyAspectModeToPlayer(_ mode: PlayerAspectMode) {
-        vlcPlayer.videoAspectRatio = nil
-        vlcPlayer.videoCropGeometry = nil
-        freeAspectPointers()
-
         switch mode {
         case .fit:
-            break
+            vlcPlayer.videoAspectRatio = nil
         case .fill:
             let bounds = UIScreen.main.bounds
             let longSide = max(bounds.width, bounds.height)
             let shortSide = max(1, min(bounds.width, bounds.height))
             let scaledWidth = max(195, Int(((longSide / shortSide) * 100.0).rounded()))
-            let cropRatio = "\(scaledWidth):100"
-            cropGeometryCString = strdup(cropRatio)
-            vlcPlayer.videoCropGeometry = cropGeometryCString
+            vlcPlayer.videoAspectRatio = "\(scaledWidth):100"
         case .stretch:
-            aspectRatioCString = strdup("195:90")
-            vlcPlayer.videoAspectRatio = aspectRatioCString
+            vlcPlayer.videoAspectRatio = "195:90"
         }
     }
 
@@ -643,11 +619,11 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    nonisolated func mediaPlayerStateChanged(_ aNotification: Notification) {
+    nonisolated func mediaPlayerStateChanged(_ newState: VLCMediaPlayerState) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            switch self.vlcPlayer.state {
-            case .opening, .buffering:
+            switch newState {
+            case .opening:
                 self.snapshot.state = .buffering
             case .playing:
                 self.snapshot.state = .playing

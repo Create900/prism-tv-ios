@@ -6,11 +6,11 @@ public struct OnboardingView: View {
     @State private var revealPassword: Bool = false
     @State private var isFileImporterOpen: Bool = false
 
-    private let onImportCompleted: () -> Void
+    private let onImportCompleted: @MainActor @Sendable () -> Void
 
     public init(
         viewModel: PlaylistViewModel,
-        onImportCompleted: @escaping () -> Void = {}
+        onImportCompleted: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.viewModel = viewModel
         self.onImportCompleted = onImportCompleted
