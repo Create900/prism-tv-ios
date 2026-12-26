@@ -205,6 +205,8 @@ final class M3UParserTests: XCTestCase {
         let matches = try await store.matchCatalogItems(sourceID: "s1", titles: ["sampiyon istanbul gunesi"])
         XCTAssertEqual(matches.movies.count, 1)
         XCTAssertEqual(matches.movies.first?.id, "m_tr")
+        XCTAssertEqual(CatalogStore.normalizeSearchTitle("INSIDE"), "inside")
+        XCTAssertEqual(CatalogStore.normalizeSearchTitle("INSIDE"), CatalogStore.normalizeSearchTitle("Inside"))
 
         let now = Date()
         let p1 = EPGProgram(id: "e1", channelTvgID: "ch1", title: "Kaynak 1", startDate: now.addingTimeInterval(-60), endDate: now.addingTimeInterval(600))

@@ -283,10 +283,16 @@ public final class BackupService {
             if let existing = sourcesByID[dto.id] {
                 existing.name = dto.name
                 existing.sourceTypeRaw = dto.sourceTypeRaw
-                existing.m3uURLString = dto.m3uURLString
+                if dto.m3uURLString?.contains("REDACTED") != true,
+                   Self.redactSensitiveURLString(existing.m3uURLString) != dto.m3uURLString {
+                    existing.m3uURLString = dto.m3uURLString
+                }
                 existing.xtreamHost = dto.xtreamHost
                 existing.xtreamUsername = dto.xtreamUsername
-                existing.epgURLString = dto.epgURLString
+                if dto.epgURLString?.contains("REDACTED") != true,
+                   Self.redactSensitiveURLString(existing.epgURLString) != dto.epgURLString {
+                    existing.epgURLString = dto.epgURLString
+                }
                 existing.isActive = dto.isActive
             } else {
                 let record = PlaylistSource(

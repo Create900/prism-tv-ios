@@ -698,6 +698,8 @@ public final class OfflineDownloadManager: NSObject {
         if activeAssetTasks[streamID]?.taskIdentifier == taskIdentifier {
             activeAssetTasks.removeValue(forKey: streamID)
         }
+        pendingHLSBookmarks.removeValue(forKey: streamID)
+        completedHLSStreamIDs.remove(streamID)
         #endif
         bytesPerSecondByID.removeValue(forKey: streamID)
         lastByteSampleByID.removeValue(forKey: streamID)

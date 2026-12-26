@@ -1429,6 +1429,7 @@ public actor CatalogStore {
     public nonisolated static func normalizeSearchTitle(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "tr_TR"))
+            .replacingOccurrences(of: "ı", with: "i")
     }
 
     private static func executeRaw(_ handle: OpaquePointer, sql: String) throws {

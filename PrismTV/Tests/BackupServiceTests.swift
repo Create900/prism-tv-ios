@@ -192,6 +192,10 @@ final class BackupServiceTests: XCTestCase {
         XCTAssertFalse(redactedJSON.contains("secret99"))
         XCTAssertFalse(redactedJSON.contains("topsecret"))
         XCTAssertTrue(redactedJSON.contains("REDACTED"))
+
+        _ = try service.importBackup(from: redactedData)
+        XCTAssertEqual(src.m3uURLString, "https://ali:sifre123@example.invalid/get.php?username=ali&password=secret99&type=m3u_plus")
+        XCTAssertEqual(src.epgURLString, "https://example.invalid/xmltv.php?user=ali&pass=topsecret")
     }
 }
 #endif
