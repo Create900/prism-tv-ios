@@ -73,10 +73,6 @@ public struct SettingsView: View {
                         activeSourceHeroCard(active)
                     }
 
-                    if playlistVM.sources.count > 1 {
-                        sourcesListSection
-                    }
-
                     playerSettingsSection
 
                     appearancePrivacySection
@@ -360,43 +356,6 @@ public struct SettingsView: View {
             )
     }
 
-    private var sourcesListSection: some View {
-        groupedSection(title: "Kayıtlı Kaynaklar") {
-            ForEach(playlistVM.sources, id: \.id) { source in
-                HStack {
-                    Button {
-                        playlistVM.selectSource(source)
-                        onSourceUpdated()
-                    } label: {
-                        HStack {
-                            Image(systemName: source.isActive ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(source.isActive ? PrismColors.primaryAccent : PrismColors.textMuted)
-                            Text(source.name)
-                                .font(PrismTypography.titleMedium)
-                                .foregroundStyle(PrismColors.textPrimary)
-                            Spacer()
-                        }
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(role: .destructive) {
-                        Task {
-                            await playlistVM.deleteSource(source)
-                            onSourceUpdated()
-                        }
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 14))
-                            .foregroundStyle(PrismColors.destructiveRed)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-            }
-        }
-    }
-
     // MARK: - Inset-Grouped iOS 26 Control Sections
 
     private var playerSettingsSection: some View {
@@ -574,6 +533,9 @@ public struct SettingsView: View {
         .onAppear {
             selectedUserAgentPreset = NetworkConfig.currentPreset
             customUserAgentInput = NetworkConfig.rawStoredUserAgent
+            if let source = playlistVM.activeSource, source.sourceType == .xtreamCodes {
+                xtreamLiveFormatRaw = source.xtreamLiveFormat.rawValue
+            }
         }
         .onChange(of: xtreamLiveFormatRaw) { _, newValue in
             if let source = playlistVM.activeSource,

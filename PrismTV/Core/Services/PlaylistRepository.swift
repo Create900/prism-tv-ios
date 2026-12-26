@@ -147,7 +147,16 @@ public final class PlaylistRepository {
         }
 
         if let epgURLString, !epgURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            onProgress(ImportProgress(phase: "EPG rehberi yükleniyor...", parsedItems: stats.liveCount + stats.movieCount + stats.episodeCount, fractionCompleted: nil))
+            onProgress(
+                ImportProgress(
+                    phase: "EPG rehberi yükleniyor...",
+                    parsedItems: stats.liveCount + stats.movieCount + stats.episodeCount,
+                    liveCount: stats.liveCount,
+                    movieCount: stats.movieCount,
+                    seriesCount: stats.seriesCount,
+                    fractionCompleted: nil
+                )
+            )
             try? await syncEPG(fromURLString: epgURLString, sourceID: source.id)
         }
 
@@ -434,6 +443,18 @@ public final class PlaylistRepository {
 
     public func fetchStreams(ids: [String], kind: StreamKind? = nil) async throws -> [StreamItem] {
         try await catalogStore.fetchStreams(ids: ids, kind: kind)
+    }
+
+    public func fetchEPGChannels(
+        sourceID: String,
+        limit: Int = 250,
+        excludedCategories: [String] = []
+    ) async throws -> [StreamItem] {
+        try await catalogStore.fetchEPGChannels(
+            sourceID: sourceID,
+            limit: limit,
+            excludedCategories: excludedCategories
+        )
     }
 
     public func fetchSeriesSummaries(

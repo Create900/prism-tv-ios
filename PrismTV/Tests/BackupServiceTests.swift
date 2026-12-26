@@ -197,5 +197,63 @@ final class BackupServiceTests: XCTestCase {
         XCTAssertEqual(src.m3uURLString, "https://ali:sifre123@example.invalid/get.php?username=ali&password=secret99&type=m3u_plus")
         XCTAssertEqual(src.epgURLString, "https://example.invalid/xmltv.php?user=ali&pass=topsecret")
     }
+
+    @MainActor
+    func testImportRedactedBackupOnCleanInstallCountsRedactedAndPreservesActiveAndSettings() throws {
+        let hiddenKey = "prism_hidden_categories"
+        let prevHidden = UserDefaults.standard.object(forKey: hiddenKey)
+        defer {
+            if let prevHidden {
+                UserDefaults.standard.set(prevHidden, forKey: hiddenKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: hiddenKey)
+            }
+        }
+
+        let payload = PrismBackupPayload(
+            schemaVersion: PrismBackupPayload.currentSchemaVersion,
+            sources: [
+                BackupPlaylistSourceDTO(
+                    id: "clean_src_1",
+                    name: "Gizli Kaynak",
+                    sourceTypeRaw: PlaylistSourceType.m3uURL.rawValue,
+                    m3uURLString: "https://example.invalid/get.php?username=REDACTED&password=REDACTED",
+                    xtreamHost: nil,
+                    xtreamUsername: nil,
+                    xtreamPasswordSecret: nil,
+                    epgURLString: nil,
+                    isActive: true,
+                    liveCount: 10,
+                    movieCount: 5,
+                    seriesCount: 2,
+                    xtreamLiveFormatRaw: XtreamLiveFormat.ts.rawValue,
+                    createdAt: Date()
+                )
+            ],
+            favorites: [],
+            watchProgress: [],
+            hiddenCategories: ["TestHidden"],
+            userAgentPresetRaw: nil,
+            customUserAgent: nil
+        )
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(payload)
+
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        defer { _ = container }
+        let service = BackupService(modelContext: context)
+
+        let summary = try service.importBackup(from: data)
+        XCTAssertEqual(summary.sourcesRestored, 1)
+        XCTAssertEqual(summary.redactedSourcesCount, 1)
+
+        let restoredSources = try context.fetch(FetchDescriptor<PlaylistSource>())
+        XCTAssertEqual(restoredSources.count, 1)
+        XCTAssertTrue(restoredSources[0].isActive)
+        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: hiddenKey), ["TestHidden"])
+    }
 }
 #endif

@@ -248,12 +248,21 @@ public struct MovieDetailView: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             if let qualityBadge = item.quality.badgeText {
-                specPill("\(qualityBadge) · HEVC/\(item.containerFormat.displayBadge)")
-            } else {
+                specPill(qualityBadge)
+            }
+            if item.containerFormat != .other || item.quality.badgeText == nil {
                 specPill(item.containerFormat.displayBadge)
             }
-            specPill("Çoklu Ses")
-            specPill("Türkçe Altyazı")
+            if let tmdbMins = viewModel.tmdbEnrichment?.runtimeMinutes, tmdbMins > 0 {
+                specPill("\(tmdbMins) dk")
+            } else if let secs = item.durationSeconds, secs >= 60 {
+                specPill("\(secs / 60) dk")
+            }
+            if let rating = viewModel.tmdbEnrichment?.rating ?? item.rating, rating > 0 {
+                specPill(String(format: "★ %.1f", rating))
+            } else if let year = item.year {
+                specPill(String(year))
+            }
             Spacer(minLength: 0)
         }
     }

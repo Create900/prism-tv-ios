@@ -87,6 +87,29 @@ final class EPGParserTests: XCTestCase {
         XCTAssertEqual(minusThree?.startDate.timeIntervalSince1970, (baseline?.startDate.timeIntervalSince1970 ?? 0) - 10_800)
     }
 
+    func testEPGMissingStopAttributeDerivesEndDate() async {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <tv>
+            <programme start="20260401120000 +0300" channel="ch1">
+                <title>Program A</title>
+            </programme>
+            <programme start="20260401133000 +0300" stop="20260401140000 +0300" channel="ch1">
+                <title>Program B</title>
+            </programme>
+            <programme start="20260401140000 +0300" channel="ch1">
+                <title>Program C</title>
+            </programme>
+        </tv>
+        """
+        let programs = await EPGParser().parse(data: Data(xml.utf8), timeShiftHours: 0)["ch1"] ?? []
+        XCTAssertEqual(programs.count, 3)
+        XCTAssertEqual(programs[0].title, "Program A")
+        XCTAssertEqual(programs[0].endDate, programs[1].startDate)
+        XCTAssertEqual(programs[2].title, "Program C")
+        XCTAssertEqual(programs[2].endDate.timeIntervalSince(programs[2].startDate), 3_600, accuracy: 1)
+    }
+
     private func gzipCompress(_ input: Data) -> Data {
         var stream = z_stream()
         let status = deflateInit2_(

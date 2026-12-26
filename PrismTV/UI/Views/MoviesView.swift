@@ -41,19 +41,34 @@ public struct MoviesView: View {
     }
 
     private var spotlightBlockMovies: [StreamItem] {
-        guard !isFiltered, viewModel.movies.count > 4 else { return [] }
+        guard !isFiltered else { return [] }
+        let heroIDs = Set(heroMovies.map(\.id))
+        let distinct = viewModel.movies.filter { !heroIDs.contains($0.id) }
+        if distinct.count >= 3 {
+            return Array(distinct.prefix(3))
+        }
+        guard viewModel.movies.count > 4 else { return [] }
         return Array(viewModel.movies.dropFirst(1).prefix(3))
     }
 
     private var newReleases: [StreamItem] {
         guard !isFiltered else { return [] }
+        let excluded = Set(heroMovies.map(\.id) + spotlightBlockMovies.map(\.id))
+        let distinct = viewModel.movies.filter { !excluded.contains($0.id) }
+        if !distinct.isEmpty {
+            return Array(distinct.prefix(16))
+        }
         let leadID = heroMovies.first?.id
         return Array(viewModel.movies.filter { $0.id != leadID }.prefix(16))
     }
 
     private var catalogMovies: [StreamItem] {
         guard !isFiltered else { return viewModel.movies }
-        let exclude = Set(heroMovies.prefix(1).map(\.id) + newReleases.map(\.id))
+        let exclude = Set(
+            heroMovies.map(\.id) +
+            spotlightBlockMovies.map(\.id) +
+            newReleases.map(\.id)
+        )
         let remaining = viewModel.movies.filter { !exclude.contains($0.id) }
         return remaining.isEmpty ? viewModel.movies : remaining
     }

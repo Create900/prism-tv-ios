@@ -81,6 +81,7 @@ public struct LiveTVView: View {
             EPGGuideView(
                 viewModel: epgViewModel,
                 channels: viewModel.liveChannels,
+                sourceID: viewModel.activeSourceID,
                 onPlayChannel: onPlayChannel
             )
         }
@@ -312,7 +313,7 @@ public struct LiveTVView: View {
             HStack {
                 PrismSectionHeader(title: "Kanallar", showsChevron: false)
                 Spacer()
-                Text("\(groups.count) Kanal")
+                Text("\(max(viewModel.totalLiveChannelCount, groups.count)) Kanal")
                     .font(PrismTypography.monoBadge)
                     .monospacedDigit()
                     .foregroundStyle(PrismColors.textSecondary)

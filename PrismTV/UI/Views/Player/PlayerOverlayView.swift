@@ -53,12 +53,15 @@ public struct PlayerOverlayView: View {
                                             showBadgeHUD(icon: "gobackward.10", text: "-10 sn")
                                         }
                                     }
+                                    .exclusively(
+                                        before: TapGesture(count: 1)
+                                            .onEnded {
+                                                withAnimation(PrismMotion.surfaceSpring) {
+                                                    viewModel.toggleOverlay()
+                                                }
+                                            }
+                                    )
                             )
-                            .onTapGesture {
-                                withAnimation(PrismMotion.surfaceSpring) {
-                                    viewModel.toggleOverlay()
-                                }
-                            }
                             .simultaneousGesture(
                                 MagnificationGesture()
                                     .onChanged { _ in
@@ -76,7 +79,7 @@ public struct PlayerOverlayView: View {
                                         }
                                     }
                             )
-                            .gesture(
+                            .simultaneousGesture(
                                 DragGesture(minimumDistance: 16)
                                     .onChanged { value in
                                         guard !viewModel.isScreenLocked,
@@ -608,112 +611,117 @@ public struct PlayerOverlayView: View {
     }
 
     private var liveBottomEPGDock: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                if let current = viewModel.currentEPG?.current {
-                    Text("Şu An: \(current.title)")
-                        .font(PrismTypography.labelLarge)
-                        .foregroundStyle(PrismColors.textPrimary)
-                        .lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let current = viewModel.currentEPG?.current {
+                        Text("Şu An: \(current.title)")
+                            .font(PrismTypography.labelLarge)
+                            .foregroundStyle(PrismColors.textPrimary)
+                            .lineLimit(1)
 
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.24))
-                            Capsule()
-                                .fill(Color.white)
-                                .frame(width: max(6, proxy.size.width * current.progress()))
+                        if let next = viewModel.currentEPG?.next {
+                            Text("Sıradaki: \(next.title) · \(next.timeRangeText)")
+                                .font(PrismTypography.labelSmall)
+                                .foregroundStyle(PrismColors.textSecondary)
+                                .lineLimit(1)
                         }
-                    }
-                    .frame(height: 2.5)
-
-                    if let next = viewModel.currentEPG?.next {
-                        Text("Sıradaki: \(next.title) · \(next.timeRangeText)")
+                    } else {
+                        Text(viewModel.currentItem?.cleanTitle ?? "Canlı Yayın")
+                            .font(PrismTypography.labelLarge)
+                            .foregroundStyle(PrismColors.textPrimary)
+                            .lineLimit(1)
+                        Text(viewModel.currentItem?.cleanGroupTitle ?? "Yayın Akışı")
                             .font(PrismTypography.labelSmall)
                             .foregroundStyle(PrismColors.textSecondary)
                             .lineLimit(1)
                     }
-                } else {
-                    Text(viewModel.currentItem?.cleanTitle ?? "Canlı Yayın")
-                        .font(PrismTypography.labelLarge)
-                        .foregroundStyle(PrismColors.textPrimary)
-                        .lineLimit(1)
-                    Text(viewModel.currentItem?.cleanGroupTitle ?? "Yayın Akışı")
-                        .font(PrismTypography.labelSmall)
-                        .foregroundStyle(PrismColors.textSecondary)
                 }
-            }
-            .frame(minWidth: 160, maxWidth: 280, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 6) {
-                Button {
-                    viewModel.zapPrevious()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Color.white.opacity(0.10)))
-                }
-                .buttonStyle(PrismScaleButtonStyle())
-
-                Button {
-                    viewModel.zapNext()
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Color.white.opacity(0.10)))
-                }
-                .buttonStyle(PrismScaleButtonStyle())
-
-                if viewModel.qualityVariants.count > 1 {
-                    Menu {
-                        ForEach(viewModel.qualityVariants) { variant in
-                            let isCurrent = variant.id == viewModel.currentItem?.id
-                            Button {
-                                viewModel.switchQuality(to: variant)
-                            } label: {
-                                let label = "\(variant.quality.badgeText ?? "Standart") · \(variant.cleanTitle)"
-                                if isCurrent {
-                                    Label(label, systemImage: "checkmark")
-                                } else {
-                                    Text(label)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(viewModel.currentItem?.quality.badgeText ?? "Kalite")
-                                .font(PrismTypography.monoBadge)
-                        }
-                        .foregroundStyle(PrismColors.primaryAccent)
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .background(Capsule().fill(PrismColors.primaryAccent.opacity(0.16)))
-                    }
-                    .accessibilityLabel("Yayın Kalitesi Seç")
-                }
-
-                if !viewModel.quickZapChannels.isEmpty {
+                HStack(spacing: 6) {
                     Button {
-                        withAnimation(PrismMotion.surfaceSpring) {
-                            viewModel.toggleChannelDrawer()
-                        }
+                        viewModel.zapPrevious()
                     } label: {
-                        Image(systemName: "list.bullet")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(viewModel.isChannelDrawerOpen ? PrismColors.oledBlack : Color.white)
-                            .frame(width: 34, height: 34)
-                            .background(
-                                Circle().fill(viewModel.isChannelDrawerOpen ? Color.white : Color.white.opacity(0.14))
-                            )
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(Color.white.opacity(0.10)))
                     }
                     .buttonStyle(PrismScaleButtonStyle())
-                    .accessibilityLabel("Hızlı Geçiş Kanal Listesi")
+
+                    Button {
+                        viewModel.zapNext()
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(Color.white.opacity(0.10)))
+                    }
+                    .buttonStyle(PrismScaleButtonStyle())
+
+                    if viewModel.qualityVariants.count > 1 {
+                        Menu {
+                            ForEach(viewModel.qualityVariants) { variant in
+                                let isCurrent = variant.id == viewModel.currentItem?.id
+                                Button {
+                                    viewModel.switchQuality(to: variant)
+                                } label: {
+                                    let label = "\(variant.quality.badgeText ?? "Standart") · \(variant.cleanTitle)"
+                                    if isCurrent {
+                                        Label(label, systemImage: "checkmark")
+                                    } else {
+                                        Text(label)
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(viewModel.currentItem?.quality.badgeText ?? "Kalite")
+                                    .font(PrismTypography.monoBadge)
+                            }
+                            .foregroundStyle(PrismColors.primaryAccent)
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(Capsule().fill(PrismColors.primaryAccent.opacity(0.16)))
+                        }
+                        .accessibilityLabel("Yayın Kalitesi Seç")
+                    }
+
+                    if !viewModel.quickZapChannels.isEmpty {
+                        Button {
+                            withAnimation(PrismMotion.surfaceSpring) {
+                                viewModel.toggleChannelDrawer()
+                            }
+                        } label: {
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(viewModel.isChannelDrawerOpen ? PrismColors.oledBlack : Color.white)
+                                .frame(width: 34, height: 34)
+                                .background(
+                                    Circle().fill(viewModel.isChannelDrawerOpen ? Color.white : Color.white.opacity(0.14))
+                                )
+                        }
+                        .buttonStyle(PrismScaleButtonStyle())
+                        .accessibilityLabel("Hızlı Geçiş Kanal Listesi")
+                    }
                 }
+            }
+
+            if let current = viewModel.currentEPG?.current {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.24))
+                        Capsule()
+                            .fill(Color.white)
+                            .frame(width: max(6, proxy.size.width * current.progress()))
+                    }
+                }
+                .frame(height: 2.5)
             }
         }
         .padding(.horizontal, 16)
@@ -785,7 +793,19 @@ public struct PlayerOverlayView: View {
                                     }
                                 }
 
-                                Spacer()
+                                Spacer(minLength: 4)
+
+                                if let badge = channel.quality.badgeText {
+                                    Text(badge)
+                                        .font(PrismTypography.monoBadge)
+                                        .foregroundStyle(isActive ? PrismColors.primaryAccent : PrismColors.textSecondary)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 3)
+                                        .background(
+                                            Capsule()
+                                                .fill(Color.white.opacity(0.08))
+                                        )
+                                }
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
@@ -803,39 +823,6 @@ public struct PlayerOverlayView: View {
         .frame(width: 260)
         .frame(maxHeight: .infinity)
         .prismGlass(in: RoundedRectangle(cornerRadius: PrismRadii.lg, style: .continuous), interactive: true)
-    }
-
-    private var sleepTimerMenu: some View {
-        Menu {
-            if let remaining = viewModel.sleepTimerRemainingSeconds {
-                Text("Kalan: \(PlayerViewModel.formatTimecode(Double(remaining)))")
-            }
-            ForEach([15, 30, 45, 60], id: \.self) { mins in
-                Button {
-                    viewModel.setSleepTimer(minutes: mins)
-                } label: {
-                    if viewModel.activeSleepTimerMinutes == mins {
-                        Label("\(mins) Dakika", systemImage: "checkmark")
-                    } else {
-                        Text("\(mins) Dakika")
-                    }
-                }
-            }
-            if viewModel.activeSleepTimerMinutes != nil {
-                Button(role: .destructive) {
-                    viewModel.setSleepTimer(minutes: nil)
-                } label: {
-                    Text("Zamanlayıcıyı Kapat")
-                }
-            }
-        } label: {
-            Image(systemName: viewModel.activeSleepTimerMinutes != nil ? "moon.zzz.fill" : "moon.zzz")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(viewModel.activeSleepTimerMinutes != nil ? PrismColors.primaryAccent : PrismColors.textPrimary)
-                .frame(width: 38, height: 38)
-                .prismGlass(in: Circle(), interactive: true)
-        }
-        .accessibilityLabel("Uyku Zamanlayıcısı")
     }
 
     private func nextEpisodeCountdownCard(episode: EpisodeItem, secondsRemaining: Int) -> some View {
@@ -1048,18 +1035,6 @@ public struct PlayerOverlayView: View {
         }
         .buttonStyle(PrismScaleButtonStyle())
         .accessibilityLabel("Oynatıcıyı Kapat")
-    }
-
-    private func glassIconButton(_ systemName: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(PrismColors.textPrimary)
-                .frame(width: 38, height: 38)
-                .prismGlass(in: Circle(), interactive: true)
-        }
-        .buttonStyle(PrismScaleButtonStyle())
-        .accessibilityLabel(label)
     }
 
     private var activeLanguageLabel: String {

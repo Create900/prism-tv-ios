@@ -454,6 +454,39 @@ public actor CatalogStore {
         return readStreamRows(stmt)
     }
 
+    public func fetchEPGChannels(
+        sourceID: String,
+        limit: Int = 250,
+        excludedCategories: [String] = []
+    ) throws -> [StreamItem] {
+        let handle = try requireHandle()
+        let cleanExcluded = excludedCategories.filter { !$0.isEmpty }
+        let exclusionClause = cleanExcluded.isEmpty
+            ? ""
+            : " AND clean_group_title NOT IN (\(Array(repeating: "?", count: cleanExcluded.count).joined(separator: ", ")))"
+
+        let sql = """
+        SELECT \(Self.streamSelectColumns)
+        FROM streams
+        WHERE source_id = ? AND kind = 'live' AND tvg_id IS NOT NULL AND TRIM(tvg_id) != ''\(exclusionClause)
+        ORDER BY added_order ASC
+        LIMIT ?;
+        """
+        let stmt = try Self.prepare(handle, sql: sql)
+        defer { sqlite3_finalize(stmt) }
+
+        var bindIdx: Int32 = 1
+        Self.bindText(stmt, index: bindIdx, value: sourceID)
+        bindIdx += 1
+        for excluded in cleanExcluded {
+            Self.bindText(stmt, index: bindIdx, value: excluded)
+            bindIdx += 1
+        }
+        sqlite3_bind_int(stmt, bindIdx, Int32(limit))
+
+        return readStreamRows(stmt)
+    }
+
     public func fetchStream(id: String) throws -> StreamItem? {
         let handle = try requireHandle()
         let sql = """

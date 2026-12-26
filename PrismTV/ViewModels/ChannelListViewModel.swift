@@ -201,6 +201,17 @@ public final class ChannelListViewModel {
         return repository.favoriteCount(sourceID: sourceID, kind: kind)
     }
 
+    public var totalLiveChannelCount: Int {
+        if selectedLiveCategory == Self.favoritesFilterID {
+            return liveChannels.count
+        }
+        if selectedLiveCategory == "all" {
+            let sum = liveCategories.reduce(0) { $0 + $1.itemCount }
+            return max(sum, liveChannels.count)
+        }
+        return liveCategories.first(where: { $0.name == selectedLiveCategory })?.itemCount ?? liveChannels.count
+    }
+
     public static let favoritesFilterID = "__favorites__"
 
     public func reloadLiveChannels() async {

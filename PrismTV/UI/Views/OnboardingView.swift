@@ -161,8 +161,9 @@ public struct OnboardingView: View {
     private var formFieldsCard: some View {
         VStack(spacing: 12) {
             recessedField(
+                label: "Liste Adı",
                 icon: "tag",
-                placeholder: "Liste Adı (ör. Ev IPTV)",
+                placeholder: "Örn. Ev IPTV",
                 text: $viewModel.nameInput,
                 capitalization: .words,
                 focusID: .name,
@@ -174,8 +175,9 @@ public struct OnboardingView: View {
 
             if viewModel.selectedSourceType == .xtreamCodes {
                 recessedField(
+                    label: "Sunucu Adresi",
                     icon: "server.rack",
-                    placeholder: "Sunucu Adresi (ör. http://sunucu:8080)",
+                    placeholder: "Örn. http://sunucu:8080",
                     text: $viewModel.xtreamHostInput,
                     keyboardType: .URL,
                     focusID: .host,
@@ -186,8 +188,9 @@ public struct OnboardingView: View {
                 .id(FieldFocus.host)
 
                 recessedField(
+                    label: "Kullanıcı Adı",
                     icon: "person",
-                    placeholder: "Kullanıcı Adı",
+                    placeholder: "Kullanıcı adınız",
                     text: $viewModel.xtreamUsernameInput,
                     focusID: .username,
                     submitLabel: .next
@@ -200,8 +203,9 @@ public struct OnboardingView: View {
                     .id(FieldFocus.password)
             } else {
                 recessedField(
+                    label: "M3U / M3U8 Bağlantısı",
                     icon: "link",
-                    placeholder: "M3U / M3U8 Bağlantı Adresi",
+                    placeholder: "Örn. http://sunucu:8080/playlist.m3u",
                     text: $viewModel.m3uURLInput,
                     keyboardType: .URL,
                     focusID: .m3uURL,
@@ -259,8 +263,9 @@ public struct OnboardingView: View {
 
             if viewModel.isEPGExpanded {
                 recessedField(
+                    label: "XMLTV EPG Bağlantısı",
                     icon: "tv.and.mediabox",
-                    placeholder: "XMLTV EPG Bağlantısı",
+                    placeholder: "Örn. http://sunucu:8080/epg.xml",
                     text: $viewModel.epgURLInput,
                     keyboardType: .URL,
                     focusID: .epgURL,
@@ -278,6 +283,7 @@ public struct OnboardingView: View {
     }
 
     private func recessedField(
+        label: String,
         icon: String,
         placeholder: String,
         text: Binding<String>,
@@ -287,85 +293,99 @@ public struct OnboardingView: View {
         submitLabel: SubmitLabel = .next,
         onSubmit: @escaping () -> Void = {}
     ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .medium))
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(PrismTypography.labelMedium)
                 .foregroundStyle(PrismColors.textSecondary)
-                .frame(width: 20)
+                .padding(.horizontal, 4)
 
-            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(PrismColors.textMuted))
-                .font(PrismTypography.bodyLarge)
-                .foregroundStyle(PrismColors.textPrimary)
-                .keyboardType(keyboardType)
-                .textInputAutocapitalization(capitalization)
-                .autocorrectionDisabled()
-                .focused($focusedField, equals: focusID)
-                .submitLabel(submitLabel)
-                .onSubmit(onSubmit)
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(PrismColors.textSecondary)
+                    .frame(width: 20)
+
+                TextField("", text: text, prompt: Text(placeholder).foregroundStyle(PrismColors.textMuted))
+                    .font(PrismTypography.bodyLarge)
+                    .foregroundStyle(PrismColors.textPrimary)
+                    .keyboardType(keyboardType)
+                    .textInputAutocapitalization(capitalization)
+                    .autocorrectionDisabled()
+                    .focused($focusedField, equals: focusID)
+                    .submitLabel(submitLabel)
+                    .onSubmit(onSubmit)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 50)
+            .background(
+                RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                    .fill(PrismColors.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                            .strokeBorder(PrismColors.hairline, lineWidth: 0.75)
+                    )
+            )
         }
-        .padding(.horizontal, 14)
-        .frame(height: 50)
-        .background(
-            RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
-                .fill(PrismColors.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
-                        .strokeBorder(PrismColors.hairline, lineWidth: 0.75)
-                )
-        )
     }
 
     private var recessedPasswordField: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "lock")
-                .font(.system(size: 14, weight: .medium))
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Parola")
+                .font(PrismTypography.labelMedium)
                 .foregroundStyle(PrismColors.textSecondary)
-                .frame(width: 20)
+                .padding(.horizontal, 4)
 
-            Group {
-                if revealPassword {
-                    TextField("", text: $viewModel.xtreamPasswordInput, prompt: Text("Parola").foregroundStyle(PrismColors.textMuted))
-                } else {
-                    SecureField("", text: $viewModel.xtreamPasswordInput, prompt: Text("Parola").foregroundStyle(PrismColors.textMuted))
-                }
-            }
-            .font(PrismTypography.bodyLarge)
-            .foregroundStyle(PrismColors.textPrimary)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .focused($focusedField, equals: .password)
-            .submitLabel(viewModel.isEPGExpanded ? .next : .go)
-            .onSubmit {
-                if viewModel.isEPGExpanded {
-                    focusedField = .epgURL
-                } else if viewModel.canSubmitForm {
-                    focusedField = nil
-                    viewModel.connectAndImport(onSuccess: onImportCompleted)
-                } else {
-                    focusedField = nil
-                }
-            }
-
-            Button {
-                revealPassword.toggle()
-            } label: {
-                Image(systemName: revealPassword ? "eye.slash" : "eye")
+            HStack(spacing: 12) {
+                Image(systemName: "lock")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(PrismColors.textSecondary)
+                    .frame(width: 20)
+
+                Group {
+                    if revealPassword {
+                        TextField("", text: $viewModel.xtreamPasswordInput, prompt: Text("Parolanız").foregroundStyle(PrismColors.textMuted))
+                    } else {
+                        SecureField("", text: $viewModel.xtreamPasswordInput, prompt: Text("Parolanız").foregroundStyle(PrismColors.textMuted))
+                    }
+                }
+                .font(PrismTypography.bodyLarge)
+                .foregroundStyle(PrismColors.textPrimary)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focusedField, equals: .password)
+                .submitLabel(viewModel.isEPGExpanded ? .next : .go)
+                .onSubmit {
+                    if viewModel.isEPGExpanded {
+                        focusedField = .epgURL
+                    } else if viewModel.canSubmitForm {
+                        focusedField = nil
+                        viewModel.connectAndImport(onSuccess: onImportCompleted)
+                    } else {
+                        focusedField = nil
+                    }
+                }
+
+                Button {
+                    revealPassword.toggle()
+                } label: {
+                    Image(systemName: revealPassword ? "eye.slash" : "eye")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(PrismColors.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(revealPassword ? "Parolayı Gizle" : "Parolayı Göster")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(revealPassword ? "Parolayı Gizle" : "Parolayı Göster")
+            .padding(.horizontal, 14)
+            .frame(height: 50)
+            .background(
+                RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                    .fill(PrismColors.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+                            .strokeBorder(PrismColors.hairline, lineWidth: 0.75)
+                    )
+            )
         }
-        .padding(.horizontal, 14)
-        .frame(height: 50)
-        .background(
-            RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
-                .fill(PrismColors.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
-                        .strokeBorder(PrismColors.hairline, lineWidth: 0.75)
-                )
-        )
     }
 
     private func errorBanner(_ message: String) -> some View {
@@ -391,6 +411,7 @@ public struct OnboardingView: View {
 
     private var connectButton: some View {
         Button {
+            focusedField = nil
             viewModel.connectAndImport(onSuccess: onImportCompleted)
         } label: {
             Text("Bağlan ve Kataloğu Yükle")

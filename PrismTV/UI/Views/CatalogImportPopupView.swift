@@ -63,7 +63,7 @@ public struct CatalogImportPopupView: View {
 
     private var haloIconHeader: some View {
         ZStack {
-            Circle()
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(
                     AngularGradient(
                         colors: [
@@ -76,7 +76,7 @@ public struct CatalogImportPopupView: View {
                     ),
                     lineWidth: 2.5
                 )
-                .frame(width: 82, height: 82)
+                .frame(width: 80, height: 80)
                 .rotationEffect(.degrees(haloAngle))
 
             Image("PrismBrandMark")
@@ -88,45 +88,45 @@ public struct CatalogImportPopupView: View {
     }
 
     private var progressMeterSection: some View {
-        VStack(spacing: 8) {
-            GeometryReader { proxy in
-                let fraction = resolvedFraction
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(PrismColors.surfaceHighest)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                GeometryReader { proxy in
+                    let fraction = resolvedFraction
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(PrismColors.surfaceHighest)
 
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white, PrismColors.primaryAccent],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white, PrismColors.primaryAccent],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
                             )
-                        )
-                        .frame(width: max(12, proxy.size.width * fraction))
-                        .animation(.easeOut(duration: 0.25), value: fraction)
+                            .frame(width: max(12, proxy.size.width * fraction))
+                            .animation(.easeOut(duration: 0.25), value: fraction)
+                    }
                 }
-            }
-            .frame(height: 5)
-
-            HStack {
-                Text("\(formattedCount(viewModel.importProgress.parsedItems)) öğe işlendi")
-                    .font(PrismTypography.labelMedium)
-                    .foregroundStyle(PrismColors.textSecondary)
-
-                Spacer()
+                .frame(height: 5)
 
                 if let pct = viewModel.importProgress.fractionCompleted {
                     Text("%\(Int((pct * 100).rounded()))")
                         .font(PrismTypography.monoBadge)
                         .monospacedDigit()
                         .foregroundStyle(PrismColors.primaryAccent)
+                        .frame(minWidth: 38, alignment: .trailing)
                 } else {
                     Text("Akışta")
                         .font(PrismTypography.monoBadge)
                         .foregroundStyle(PrismColors.primaryAccent)
+                        .frame(minWidth: 46, alignment: .trailing)
                 }
             }
+
+            Text("\(formattedCount(viewModel.importProgress.parsedItems)) öğe işlendi")
+                .font(PrismTypography.labelMedium)
+                .foregroundStyle(PrismColors.textSecondary)
         }
     }
 

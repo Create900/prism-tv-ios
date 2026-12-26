@@ -16,7 +16,7 @@ public final class EPGViewModel {
         self.repository = repository
     }
 
-    public func loadGuide(channels sourceChannels: [StreamItem]) async {
+    public func loadGuide(channels sourceChannels: [StreamItem], sourceID: String? = nil) async {
         let now = Date()
         let calendar = Calendar.current
         let comps = calendar.dateComponents([.year, .month, .day, .hour], from: now)
@@ -25,17 +25,30 @@ public final class EPGViewModel {
         self.windowStart = flooredHour
         self.windowEnd = flooredHour.addingTimeInterval(12 * 3600)
 
-        let targetChannels = sourceChannels.filter { $0.tvgID != nil && !($0.tvgID?.isEmpty ?? true) }
-        self.channels = targetChannels.isEmpty ? Array(sourceChannels.prefix(40)) : targetChannels
+        isLoading = true
+        defer { isLoading = false }
 
-        let tvgIDs = self.channels.compactMap(\.tvgID)
+        var candidateChannels: [StreamItem] = []
+        if let sourceID,
+           let fetchedChannels = try? await repository.fetchEPGChannels(
+               sourceID: sourceID,
+               limit: 250,
+               excludedCategories: Array(repository.hiddenCategories())
+           ),
+           !fetchedChannels.isEmpty {
+            candidateChannels = fetchedChannels
+        } else {
+            let targetChannels = sourceChannels.filter { $0.tvgID != nil && !($0.tvgID?.isEmpty ?? true) }
+            candidateChannels = targetChannels.isEmpty ? Array(sourceChannels.prefix(40)) : targetChannels
+        }
+
+        self.channels = candidateChannels
+
+        let tvgIDs = Array(Set(candidateChannels.compactMap(\.tvgID).filter { !$0.isEmpty }))
         guard !tvgIDs.isEmpty else {
             schedules = [:]
             return
         }
-
-        isLoading = true
-        defer { isLoading = false }
 
         if let fetched = try? await repository.fetchEPGSchedule(
             forTvgIDs: tvgIDs,

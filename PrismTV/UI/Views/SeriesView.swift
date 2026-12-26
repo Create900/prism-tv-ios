@@ -142,8 +142,13 @@ public struct SeriesView: View {
                 }
 
                 HStack(spacing: 10) {
+                    let activeProgress = viewModel.continueWatchingEpisodes.first(where: { $0.seriesKey == series.id })
                     Button {
-                        onOpenSeriesDetail(series)
+                        if let activeProgress {
+                            onResumeEpisodeRecord(activeProgress)
+                        } else {
+                            onOpenSeriesDetail(series)
+                        }
                     } label: {
                         HStack(spacing: 7) {
                             Image(systemName: "play.fill")

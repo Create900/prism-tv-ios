@@ -233,4 +233,153 @@ final class M3UParserTests: XCTestCase {
         XCTAssertEqual(decoded[1].backdropPath, ["https://example.invalid/b.jpg"])
         XCTAssertNil(decoded[2].backdropPath)
     }
+
+    func testCatalogStoreFTS5OperatorSafety() async throws {
+        let dbURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("prism_fts_test_\(UUID().uuidString).sqlite3")
+        defer { try? FileManager.default.removeItem(at: dbURL) }
+
+        let store = try CatalogStore(databaseURL: dbURL)
+        try await store.beginStaging(sourceID: "s_fts")
+        try await store.insertStagingBatch([
+            StreamItem(
+                id: "m_starwars",
+                sourceID: "s_fts",
+                kind: .movie,
+                name: "Star-Wars: Episode IV",
+                cleanTitle: "Star-Wars: Episode IV",
+                groupTitle: "Bilim Kurgu",
+                cleanGroupTitle: "Bilim Kurgu",
+                streamURL: "https://example.invalid/movie/101.mp4",
+                addedOrder: 0
+            ),
+            StreamItem(
+                id: "m_cpp",
+                sourceID: "s_fts",
+                kind: .movie,
+                name: "C++ Dersleri OR NOT",
+                cleanTitle: "C++ Dersleri OR NOT",
+                groupTitle: "Eğitim",
+                cleanGroupTitle: "Eğitim",
+                streamURL: "https://example.invalid/movie/102.mp4",
+                addedOrder: 1
+            )
+        ])
+        _ = try await store.commitStaging(sourceID: "s_fts")
+
+        let hyphenResults = try await store.search(sourceID: "s_fts", query: "Star-Wars")
+        XCTAssertEqual(hyphenResults.map(\.id), ["m_starwars"])
+
+        let operatorResults = try await store.search(sourceID: "s_fts", query: "OR NOT")
+        XCTAssertEqual(operatorResults.map(\.id), ["m_cpp"])
+
+        _ = try await store.search(sourceID: "s_fts", query: "\"unclosed OR AND:()*")
+    }
+
+    func testM3UURLPrecedenceAndLowercaseTurkishStrip() async {
+        let m3u = """
+        #EXTM3U
+        #EXTINF:-1 tvg-id="trt1.tr" group-title="Film Grubu",tr: TRT 1 FHD
+        https://example.invalid/live/user/pass/1001.ts
+        #EXTINF:-1 group-title="Genel",Dizi Film S01E02
+        https://example.invalid/series/user/pass/2001.mkv
+        #EXTINF:-1 group-title="Canlı TV",Film Adı (2025)
+        https://example.invalid/movie/user/pass/3001.mp4
+        """
+        let items = await M3UParser().parse(text: m3u, sourceID: "s_m3u")
+        XCTAssertEqual(items.count, 3)
+
+        XCTAssertEqual(items[0].kind, .live)
+        XCTAssertEqual(items[0].cleanTitle, "TRT 1 FHD")
+
+        XCTAssertEqual(items[1].kind, .series)
+        XCTAssertEqual(items[2].kind, .movie)
+    }
+
+    func testChannelGroupingHelperQualityGrouping() {
+        let ch1 = StreamItem(
+            id: "1",
+            sourceID: "s1",
+            kind: .live,
+            name: "TR: TRT 1 HD",
+            cleanTitle: "TR: TRT 1 HD",
+            groupTitle: "Ulusal",
+            cleanGroupTitle: "Ulusal",
+            streamURL: "https://example.invalid/live/1.ts",
+            quality: .hd,
+            addedOrder: 0
+        )
+        let ch2 = StreamItem(
+            id: "2",
+            sourceID: "s1",
+            kind: .live,
+            name: "TR | TRT 1 4K",
+            cleanTitle: "TR | TRT 1 4K",
+            groupTitle: "Ulusal",
+            cleanGroupTitle: "Ulusal",
+            streamURL: "https://example.invalid/live/2.ts",
+            quality: .uhd4K,
+            addedOrder: 1
+        )
+        let ch3 = StreamItem(
+            id: "3",
+            sourceID: "s1",
+            kind: .live,
+            name: "Show TV FHD",
+            cleanTitle: "Show TV FHD",
+            groupTitle: "Ulusal",
+            cleanGroupTitle: "Ulusal",
+            streamURL: "https://example.invalid/live/3.ts",
+            quality: .fhd,
+            addedOrder: 2
+        )
+
+        let groups = ChannelGroupingHelper.group([ch1, ch2, ch3])
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(groups[0].primary.id, "2")
+        XCTAssertEqual(groups[0].variants.count, 2)
+        XCTAssertEqual(groups[1].primary.id, "3")
+    }
+
+    func testXtreamServiceCredentialPercentEncoding() async throws {
+        let service = XtreamService()
+        let liveURL = try await service.buildLiveStreamURL(
+            host: "https://example.invalid",
+            username: "user/name+1",
+            password: "p@ss?w#d/9%",
+            streamID: "55",
+            ext: "m3u8"
+        )
+        XCTAssertTrue(liveURL.contains("/live/user%2Fname%2B1/"))
+        XCTAssertTrue(liveURL.contains("55.m3u8"))
+        XCTAssertFalse(liveURL.contains("?w"))
+        XCTAssertFalse(liveURL.contains("#d"))
+
+        let movieURL = try await service.buildMovieStreamURL(
+            host: "https://example.invalid",
+            username: "a/b",
+            password: "c?d",
+            streamID: "77",
+            ext: "mkv"
+        )
+        XCTAssertTrue(movieURL.contains("/movie/a%2Fb/c%3Fd/77.mkv"))
+    }
+
+    @MainActor
+    func testHybridPlayerFailoverMemoryClearAndDynamicLabel() {
+        let memKey = "prism_engine_failover_memory"
+        let tsKey = "prism_engine_failover_memory_ts"
+        UserDefaults.standard.set(["k": "VLCKit"], forKey: memKey)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: tsKey)
+
+        HybridPlayerEngine.clearFailoverMemory()
+        XCTAssertNil(UserDefaults.standard.dictionary(forKey: memKey))
+        XCTAssertNil(UserDefaults.standard.object(forKey: tsKey))
+
+        let autoLabel = PlayerEnginePreference.automatic.displayName
+        XCTAssertTrue(autoLabel.contains("AVPlayer"))
+        if !HybridPlayerEngine.isKSPlayerLinked {
+            XCTAssertFalse(autoLabel.contains("KSPlayer"))
+        }
+    }
 }
