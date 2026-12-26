@@ -438,6 +438,7 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
     private var pendingStartTimeSeconds: Double = 0
     private var didApplyInitialSeek = false
     private var didApplyPreferredTracks = false
+    private var isExplicitStop = false
 
     private var nowPlayingTitle: String = "PrismTV"
     private var nowPlayingSubtitle: String?
@@ -466,6 +467,7 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
         startTimeSeconds: Double,
         containerFormat: StreamContainerFormat
     ) {
+        isExplicitStop = true
         vlcPlayer.stop()
         pendingStartTimeSeconds = isLive ? 0 : max(0, startTimeSeconds)
         didApplyInitialSeek = false
@@ -497,6 +499,7 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
         ])
         vlcPlayer.media = media
         applyAspectModeToPlayer(snapshot.aspectMode)
+        isExplicitStop = false
         vlcPlayer.play()
         refreshNowPlayingInfo()
     }
@@ -522,6 +525,7 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
     }
 
     func stop() {
+        isExplicitStop = true
         vlcPlayer.stop()
         vlcPlayer.media = nil
         vlcPlayer.videoAspectRatio = nil
@@ -641,13 +645,13 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
             case .paused:
                 self.snapshot.state = .paused
                 self.refreshNowPlayingInfo()
-            case .ended:
-                self.snapshot.state = .ended
-                self.refreshNowPlayingInfo()
             case .error:
                 self.snapshot.state = .failed("VLCKit akışı çözümlenemedi.")
             case .stopped:
-                break
+                if !self.isExplicitStop && self.snapshot.state == .playing {
+                    self.snapshot.state = .ended
+                    self.refreshNowPlayingInfo()
+                }
             @unknown default:
                 break
             }
