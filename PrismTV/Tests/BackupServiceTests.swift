@@ -12,21 +12,26 @@ import SwiftData
 final class BackupServiceTests: XCTestCase {
 
     @MainActor
-    private func makeInMemoryContext() throws -> ModelContext {
+    private func makeInMemoryContainer() throws -> ModelContainer {
         let schema = Schema([
             PlaylistSource.self,
             FavoriteRecord.self,
             WatchProgressRecord.self,
             OfflineDownloadRecord.self
         ])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [config])
-        return container.mainContext
+        let config = ModelConfiguration(
+            "test-\(UUID().uuidString)",
+            schema: schema,
+            isStoredInMemoryOnly: true
+        )
+        return try ModelContainer(for: schema, configurations: [config])
     }
 
     @MainActor
     func testExportAndImportRoundTrip() throws {
-        let sourceContext = try makeInMemoryContext()
+        let sourceContainer = try makeInMemoryContainer()
+        let sourceContext = sourceContainer.mainContext
+        defer { _ = sourceContainer }
 
         let source = PlaylistSource(
             id: "src-backup-1",
@@ -65,7 +70,9 @@ final class BackupServiceTests: XCTestCase {
         let exporter = BackupService(modelContext: sourceContext)
         let jsonData = try exporter.exportBackup(includeSecrets: false)
 
-        let restoreContext = try makeInMemoryContext()
+        let restoreContainer = try makeInMemoryContainer()
+        let restoreContext = restoreContainer.mainContext
+        defer { _ = restoreContainer }
         let importer = BackupService(modelContext: restoreContext)
         let summary = try importer.importBackup(from: jsonData)
 
@@ -86,7 +93,9 @@ final class BackupServiceTests: XCTestCase {
 
     @MainActor
     func testIdempotentReimportAvoidsDuplicates() throws {
-        let context = try makeInMemoryContext()
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        defer { _ = container }
         let payload = PrismBackupPayload(
             sources: [
                 BackupPlaylistSourceDTO(
@@ -125,7 +134,9 @@ final class BackupServiceTests: XCTestCase {
 
     @MainActor
     func testCorruptedJSONThrowsError() throws {
-        let context = try makeInMemoryContext()
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        defer { _ = container }
         let service = BackupService(modelContext: context)
         let invalidData = Data("{not valid json".utf8)
 
@@ -139,7 +150,9 @@ final class BackupServiceTests: XCTestCase {
 
     @MainActor
     func testUnsupportedSchemaVersionThrowsError() throws {
-        let context = try makeInMemoryContext()
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        defer { _ = container }
         let service = BackupService(modelContext: context)
         let payload = PrismBackupPayload(
             schemaVersion: 99,
