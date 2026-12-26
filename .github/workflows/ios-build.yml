@@ -43,7 +43,18 @@ jobs:
             spm-${{ runner.os }}-
 
       - name: Install XcodeGen
-        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -sSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+            rm -rf /tmp/xcodegen-dist
+            unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+            XCG_BIN=$(find /tmp/xcodegen-dist -name xcodegen -type f | head -n 1)
+            chmod +x "$XCG_BIN"
+            echo "$(dirname "$XCG_BIN")" >> "$GITHUB_PATH"
+            "$XCG_BIN" --version
+          else
+            xcodegen --version
+          fi
 
       - name: Generate Xcode Project
         run: xcodegen generate
@@ -101,7 +112,18 @@ jobs:
             spm-${{ runner.os }}-
 
       - name: Install XcodeGen
-        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -sSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+            rm -rf /tmp/xcodegen-dist
+            unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+            XCG_BIN=$(find /tmp/xcodegen-dist -name xcodegen -type f | head -n 1)
+            chmod +x "$XCG_BIN"
+            echo "$(dirname "$XCG_BIN")" >> "$GITHUB_PATH"
+            "$XCG_BIN" --version
+          else
+            xcodegen --version
+          fi
 
       - name: Generate Xcode Project
         run: xcodegen generate

@@ -652,6 +652,8 @@ private final class VLCPlayerAdapter: NSObject, PlayerEngineProtocol, VLCMediaPl
                     self.snapshot.state = .ended
                     self.refreshNowPlayingInfo()
                 }
+            case .nothingSpecial, .stopping:
+                break
             @unknown default:
                 break
             }

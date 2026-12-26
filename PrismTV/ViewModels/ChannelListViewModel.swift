@@ -87,24 +87,25 @@ public final class ChannelListViewModel {
             resetAll()
             return
         }
-        activeSourceID = source.id
+        let sourceID = source.id
+        activeSourceID = sourceID
         isLoadingInitial = true
         defer { isLoadingInitial = false }
 
         do {
             let excluded = Array(repository.hiddenCategories())
-            async let lCats = repository.fetchCategories(sourceID: source.id, kind: .live, excludedCategories: excluded)
-            async let mCats = repository.fetchCategories(sourceID: source.id, kind: .movie, excludedCategories: excluded)
-            async let sCats = repository.fetchCategories(sourceID: source.id, kind: .series, excludedCategories: excluded)
+            async let lCats = repository.fetchCategories(sourceID: sourceID, kind: .live, excludedCategories: excluded)
+            async let mCats = repository.fetchCategories(sourceID: sourceID, kind: .movie, excludedCategories: excluded)
+            async let sCats = repository.fetchCategories(sourceID: sourceID, kind: .series, excludedCategories: excluded)
 
             liveCategories = try await lCats
             movieCategories = try await mCats
             seriesCategories = try await sCats
 
-            favoriteIDs = repository.favoriteIDs(sourceID: source.id)
+            favoriteIDs = repository.favoriteIDs(sourceID: sourceID)
             refreshPersonalShelves()
 
-            await loadRecentLiveChannels(sourceID: source.id)
+            await loadRecentLiveChannels(sourceID: sourceID)
             await reloadLiveChannels()
             await reloadMovies()
             await reloadSeries()
