@@ -32,7 +32,7 @@ public struct CatalogTitleMatches: Sendable {
 private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
 public actor CatalogStore {
-    private var db: OpaquePointer?
+    nonisolated(unsafe) private var db: OpaquePointer?
     public let databaseURL: URL
 
     public init(databaseURL: URL? = nil) throws {

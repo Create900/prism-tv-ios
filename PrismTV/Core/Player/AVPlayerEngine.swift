@@ -15,14 +15,14 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
 
     public var onSnapshotChange: (@MainActor (PlayerSnapshot) -> Void)?
 
-    public let player: AVPlayer
+    public nonisolated(unsafe) let player: AVPlayer
     private weak var playerLayer: AVPlayerLayer?
     private var pipController: AVPictureInPictureController?
 
-    private var timeObserverToken: Any?
-    private var itemStatusObservation: NSKeyValueObservation?
-    private var timeControlObservation: NSKeyValueObservation?
-    private var endObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var timeObserverToken: Any?
+    nonisolated(unsafe) private var itemStatusObservation: NSKeyValueObservation?
+    nonisolated(unsafe) private var timeControlObservation: NSKeyValueObservation?
+    nonisolated(unsafe) private var endObserver: NSObjectProtocol?
 
     private var activeContainerFormat: StreamContainerFormat = .other
     private var pendingStartTimeSeconds: Double = 0
