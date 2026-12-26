@@ -101,7 +101,7 @@ public final class PlaylistRepository {
 
         let counter = ProgressCounter()
         let store = catalogStore
-        let stats: M3UParser.ParseStats
+        let stats: CatalogStats
         do {
             stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
                 try await store.insertStagingBatch(batch)
@@ -256,7 +256,7 @@ public final class PlaylistRepository {
 
             let counter = ProgressCounter()
             let store = catalogStore
-            let stats: M3UParser.ParseStats
+            let stats: CatalogStats
             do {
                 stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
                     try await store.insertStagingBatch(batch)
@@ -298,7 +298,7 @@ public final class PlaylistRepository {
         try await catalogStore.beginStaging(sourceID: source.id)
         let counter = ProgressCounter()
         let store = catalogStore
-        let stats: M3UParser.ParseStats
+        let stats: CatalogStats
         do {
             stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
                 try await store.insertStagingBatch(batch)

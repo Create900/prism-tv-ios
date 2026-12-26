@@ -267,7 +267,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     }
 
     public func seekBy(deltaSeconds: Double) {
-        let base = max(0, snapshot.currentTime)
+        let base = max(0, snapshot.currentTimeSeconds)
         latestObservedTimeSeconds = max(0, base + deltaSeconds)
         activeEngine.seekBy(deltaSeconds: deltaSeconds)
     }
@@ -399,8 +399,8 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     private func handleBackendSnapshot(_ newSnap: PlayerSnapshot, from backend: ActivePlayerBackend) {
         guard !isPerformingFailoverTransition, backend == activeBackend else { return }
 
-        if newSnap.currentTime.isFinite && newSnap.currentTime > 0 {
-            latestObservedTimeSeconds = newSnap.currentTime
+        if newSnap.currentTimeSeconds.isFinite && newSnap.currentTimeSeconds > 0 {
+            latestObservedTimeSeconds = newSnap.currentTimeSeconds
         }
 
         if newSnap.state == .playing, let key = currentMemoryKey {
