@@ -156,8 +156,10 @@ final class AppContainer {
     func resumeEpisodeFromProgress(_ record: WatchProgressRecord) async {
         guard let sourceID = channelListVM.activeSourceID else { return }
         if let sKey = record.seriesKey {
-            let summary = channelListVM.seriesList.first(where: { $0.id == sKey })
-                ?? (try? await repository.fetchSeriesSummaries(sourceID: sourceID, seriesKeys: [sKey]).first)
+            var summary = channelListVM.seriesList.first(where: { $0.id == sKey })
+            if summary == nil {
+                summary = try? await repository.fetchSeriesSummaries(sourceID: sourceID, seriesKeys: [sKey]).first
+            }
             if let summary,
                let episodes = try? await repository.fetchEpisodes(sourceID: sourceID, seriesKey: sKey),
                let ep = episodes.first(where: { $0.id == record.streamID }) ?? episodes.first {
@@ -181,8 +183,10 @@ final class AppContainer {
         let record = downloadManager.fetchRecord(streamID: streamID)
 
         if let sKey = record?.seriesKey, let sourceID = record?.sourceID {
-            let summary = channelListVM.seriesList.first(where: { $0.id == sKey })
-                ?? (try? await repository.fetchSeriesSummaries(sourceID: sourceID, seriesKeys: [sKey]).first)
+            var summary = channelListVM.seriesList.first(where: { $0.id == sKey })
+            if summary == nil {
+                summary = try? await repository.fetchSeriesSummaries(sourceID: sourceID, seriesKeys: [sKey]).first
+            }
             if let summary,
                let episodes = try? await repository.fetchEpisodes(sourceID: sourceID, seriesKey: sKey),
                let ep = episodes.first(where: { $0.id == streamID }) {
