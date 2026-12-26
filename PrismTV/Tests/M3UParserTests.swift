@@ -5,6 +5,14 @@ import XCTest
 @testable import PrismTV
 #endif
 
+private actor TestBatchCollector {
+    private(set) var batches: [[StreamItem]] = []
+
+    func append(_ batch: [StreamItem]) {
+        batches.append(batch)
+    }
+}
+
 final class M3UParserTests: XCTestCase {
 
     func testWindows1254TurkishByteDecoding() {
@@ -41,10 +49,11 @@ final class M3UParserTests: XCTestCase {
         """
 
         let parser = M3UParser()
-        var batches: [[StreamItem]] = []
+        let collector = TestBatchCollector()
         let stats = try await parser.parse(text: playlist, sourceID: "src-1", batchSize: 2) { batch in
-            batches.append(batch)
+            await collector.append(batch)
         }
+        let batches = await collector.batches
 
         // Duplicate identical line should be deduplicated
         XCTAssertEqual(stats.liveCount, 2)

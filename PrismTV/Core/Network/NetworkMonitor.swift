@@ -27,7 +27,7 @@ public final class NetworkMonitor {
     public private(set) var isExpensive: Bool = false
     public private(set) var interfaceType: NetworkInterfaceType = .other
 
-    nonisolated(unsafe) private let monitor: NWPathMonitor
+    private let monitor: NWPathMonitor
     private let monitorQueue = DispatchQueue(label: "com.prismtv.networkmonitor", qos: .utility)
     private var connectivityObservers: [UUID: @MainActor @Sendable (Bool) -> Void] = [:]
 

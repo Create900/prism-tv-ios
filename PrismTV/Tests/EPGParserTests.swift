@@ -112,13 +112,12 @@ final class EPGParserTests: XCTestCase {
             var compressed = Data()
             let chunkSize = 16_384
             var outBuffer = [UInt8](repeating: 0, count: chunkSize)
-            var result: Int32 = Z_OK
 
             repeat {
                 let produced = outBuffer.withUnsafeMutableBufferPointer { outPtr -> Int in
                     stream.next_out = outPtr.baseAddress
                     stream.avail_out = uInt(chunkSize)
-                    result = deflate(&stream, Z_FINISH)
+                    _ = deflate(&stream, Z_FINISH)
                     return chunkSize - Int(stream.avail_out)
                 }
                 if produced > 0 {
