@@ -57,6 +57,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     private var lastLoadURL: URL?
     private var lastIsLive: Bool = false
     private var lastStartTimeSeconds: Double = 0
+    private var latestObservedTimeSeconds: Double = 0
     private var lastContainerFormat: StreamContainerFormat = .other
     private var lastMetadata: (title: String, subtitle: String?, isLive: Bool)?
     private var isPerformingFailoverTransition: Bool = false
@@ -212,6 +213,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
         lastLoadURL = url
         lastIsLive = isLive
         lastStartTimeSeconds = startTimeSeconds
+        latestObservedTimeSeconds = startTimeSeconds
         lastContainerFormat = containerFormat
         failReasons = []
 
@@ -258,10 +260,15 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     }
 
     public func seek(to seconds: Double) {
+        if seconds.isFinite && seconds >= 0 {
+            latestObservedTimeSeconds = seconds
+        }
         activeEngine.seek(to: seconds)
     }
 
     public func seekBy(deltaSeconds: Double) {
+        let base = max(0, snapshot.currentTime)
+        latestObservedTimeSeconds = max(0, base + deltaSeconds)
         activeEngine.seekBy(deltaSeconds: deltaSeconds)
     }
 
@@ -392,6 +399,10 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     private func handleBackendSnapshot(_ newSnap: PlayerSnapshot, from backend: ActivePlayerBackend) {
         guard !isPerformingFailoverTransition, backend == activeBackend else { return }
 
+        if newSnap.currentTime.isFinite && newSnap.currentTime > 0 {
+            latestObservedTimeSeconds = newSnap.currentTime
+        }
+
         if newSnap.state == .playing, let key = currentMemoryKey {
             rememberWinningBackend(backend, forKey: key)
         }
@@ -404,10 +415,12 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
                 var loadingSnap = newSnap
                 loadingSnap.state = .loading
                 onSnapshotChange?(loadingSnap)
+                let resumeTime = lastIsLive ? 0 : (latestObservedTimeSeconds > 0 ? latestObservedTimeSeconds : lastStartTimeSeconds)
+                lastStartTimeSeconds = resumeTime
                 startCurrentBackend(
                     url: url,
                     isLive: lastIsLive,
-                    startTimeSeconds: lastStartTimeSeconds,
+                    startTimeSeconds: resumeTime,
                     containerFormat: lastContainerFormat
                 )
                 return

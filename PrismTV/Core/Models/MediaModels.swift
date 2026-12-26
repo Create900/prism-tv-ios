@@ -568,6 +568,7 @@ public final class OfflineDownloadRecord {
     public var posterURLString: String?
     public var sourceURLString: String?
     public var localRelativePath: String?
+    public var bookmarkData: Data? = nil
     public var fileSizeBytes: Int64
     public var progress: Double
     public var stateRaw: String

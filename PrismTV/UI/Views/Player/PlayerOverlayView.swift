@@ -15,6 +15,7 @@ public struct PlayerOverlayView: View {
     @State private var dragStartVolume: Float?
     @State private var currentVolume: Float = 1.0
     @State private var isInfoOrEpisodesSheetOpen: Bool = false
+    @State private var isPinchingGesture: Bool = false
 
     public init(viewModel: PlayerViewModel) {
         self.viewModel = viewModel
@@ -60,7 +61,11 @@ public struct PlayerOverlayView: View {
                             }
                             .simultaneousGesture(
                                 MagnificationGesture()
+                                    .onChanged { _ in
+                                        isPinchingGesture = true
+                                    }
                                     .onEnded { scale in
+                                        isPinchingGesture = false
                                         guard !viewModel.isScreenLocked else { return }
                                         if scale > 1.12 {
                                             viewModel.setAspectMode(.fill)
@@ -74,7 +79,11 @@ public struct PlayerOverlayView: View {
                             .gesture(
                                 DragGesture(minimumDistance: 16)
                                     .onChanged { value in
-                                        guard !viewModel.isScreenLocked else { return }
+                                        guard !viewModel.isScreenLocked,
+                                              !isPinchingGesture,
+                                              abs(value.translation.height) > abs(value.translation.width) * 1.3 else {
+                                            return
+                                        }
                                         let isLeftSide = value.startLocation.x < (proxy.size.width * 0.5)
                                         let deltaY = Double(-value.translation.height / max(proxy.size.height * 0.6, 1))
                                         if isLeftSide {

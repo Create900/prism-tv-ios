@@ -61,12 +61,15 @@ public final class OfflineDownloadManager: NSObject {
     #if os(iOS)
     private var activeAssetTasks: [String: URLSessionTask] = [:]
     private var hlsSession: AVAssetDownloadURLSession?
+    private var pendingHLSBookmarks: [String: (bookmarkData: Data, fileSize: Int64?)] = [:]
+    private var completedHLSStreamIDs: Set<String> = []
     #endif
 
     private var observers: [UUID: @MainActor () -> Void] = [:]
     private var lastByteSampleByID: [String: (timestamp: TimeInterval, bytes: Int64)] = [:]
     private var bytesPerSecondByID: [String: Double] = [:]
     private var pausedByPlaybackIDs: Set<String> = []
+    private var pendingPauseWrites: [String: Task<Void, Never>] = [:]
     private var session: URLSession!
 
     public private(set) var allowsCellularDownloads: Bool
@@ -166,9 +169,17 @@ public final class OfflineDownloadManager: NSObject {
     public func enqueue(item: StreamItem) {
         guard item.kind != .live, let url = URL(string: item.streamURL) else { return }
 
-        if let existing = fetchRecord(streamID: item.id), existing.state == .completed,
-           let local = localFileURL(for: existing), FileManager.default.fileExists(atPath: local.path) {
-            return
+        if let existing = fetchRecord(streamID: item.id) {
+            switch existing.state {
+            case .downloading, .queued:
+                return
+            case .completed:
+                if let local = localFileURL(for: existing), FileManager.default.fileExists(atPath: local.path) {
+                    return
+                }
+            case .paused, .failed:
+                break
+            }
         }
 
         let isHLS = (item.containerFormat == .hls) || (url.pathExtension.lowercased() == "m3u8")
@@ -189,7 +200,8 @@ public final class OfflineDownloadManager: NSObject {
             state: .downloading
         )
         record.sourceURLString = item.streamURL
-        record.localRelativePath = relativeName
+        record.localRelativePath = isHLS ? nil : relativeName
+        record.bookmarkData = nil
         record.errorMessage = nil
         record.updatedAt = Date()
         if record.modelContext == nil {
@@ -205,6 +217,12 @@ public final class OfflineDownloadManager: NSObject {
 
         record.state = .downloading
         try? modelContext.save()
+
+        if let notifService = notificationService {
+            Task { @MainActor in
+                await notifService.requestAuthorizationIfNotDetermined()
+            }
+        }
 
         startTransfer(streamID: item.id, title: item.cleanTitle, url: url, isHLS: isHLS)
         notifyObservers()
@@ -241,11 +259,19 @@ public final class OfflineDownloadManager: NSObject {
 
         if let task = activeTasks.removeValue(forKey: streamID) {
             let resumeFileURL = resumeFile(for: streamID)
-            task.cancel { resumeData in
+            pendingPauseWrites[streamID]?.cancel()
+            let writeTask = Task { @MainActor [weak self] in
+                let resumeData: Data? = await withCheckedContinuation { continuation in
+                    task.cancel { data in
+                        continuation.resume(returning: data)
+                    }
+                }
                 if let resumeData {
                     try? resumeData.write(to: resumeFileURL, options: .atomic)
                 }
+                self?.pendingPauseWrites.removeValue(forKey: streamID)
             }
+            pendingPauseWrites[streamID] = writeTask
         }
         #if os(iOS)
         if let hlsTask = activeAssetTasks.removeValue(forKey: streamID) {
@@ -277,6 +303,28 @@ public final class OfflineDownloadManager: NSObject {
         record.errorMessage = nil
         record.updatedAt = Date()
         try? modelContext.save()
+        notifyObservers()
+
+        if let pendingPause = pendingPauseWrites[streamID] {
+            Task { @MainActor [weak self] in
+                await pendingPause.value
+                self?.executeResumeTransfer(streamID: streamID)
+            }
+            return
+        }
+
+        executeResumeTransfer(streamID: streamID)
+    }
+
+    private func executeResumeTransfer(streamID: String) {
+        guard let record = fetchRecord(streamID: streamID) else { return }
+        if hasActiveTransfer || isPausedForPlayback {
+            record.state = .queued
+            record.updatedAt = Date()
+            try? modelContext.save()
+            notifyObservers()
+            return
+        }
 
         let rFile = resumeFile(for: streamID)
         if let resumeData = try? Data(contentsOf: rFile) {
@@ -290,7 +338,7 @@ public final class OfflineDownloadManager: NSObject {
         }
 
         if let rawURL = record.sourceURLString, let url = URL(string: rawURL) {
-            let isHLS = url.pathExtension.lowercased() == "m3u8" || record.localRelativePath?.hasSuffix(".movpkg") == true
+            let isHLS = url.pathExtension.lowercased() == "m3u8" || record.localRelativePath?.hasSuffix(".movpkg") == true || record.bookmarkData != nil
             startTransfer(streamID: streamID, title: record.title, url: url, isHLS: isHLS)
         } else {
             record.state = .failed
@@ -308,7 +356,20 @@ public final class OfflineDownloadManager: NSObject {
             return
         }
 
-        let isHLS = url.pathExtension.lowercased() == "m3u8" || record.localRelativePath?.hasSuffix(".movpkg") == true
+        if let pendingPause = pendingPauseWrites[streamID] {
+            record.errorMessage = nil
+            record.state = .downloading
+            record.updatedAt = Date()
+            try? modelContext.save()
+            notifyObservers()
+            Task { @MainActor [weak self] in
+                await pendingPause.value
+                self?.retry(streamID: streamID)
+            }
+            return
+        }
+
+        let isHLS = url.pathExtension.lowercased() == "m3u8" || record.localRelativePath?.hasSuffix(".movpkg") == true || record.bookmarkData != nil
         let rFile = resumeFile(for: streamID)
         let hasResumeDataFile = !isHLS && FileManager.default.fileExists(atPath: rFile.path)
 
@@ -373,6 +434,7 @@ public final class OfflineDownloadManager: NSObject {
     }
 
     public func cancel(streamID: String) {
+        pendingPauseWrites.removeValue(forKey: streamID)?.cancel()
         activeTasks.removeValue(forKey: streamID)?.cancel()
         #if os(iOS)
         activeAssetTasks.removeValue(forKey: streamID)?.cancel()
@@ -384,6 +446,7 @@ public final class OfflineDownloadManager: NSObject {
     }
 
     public func deleteDownload(streamID: String) {
+        pendingPauseWrites.removeValue(forKey: streamID)?.cancel()
         guard let record = fetchRecord(streamID: streamID) else { return }
         if let local = localFileURL(for: record) {
             try? FileManager.default.removeItem(at: local)
@@ -394,7 +457,36 @@ public final class OfflineDownloadManager: NSObject {
         notifyObservers()
     }
 
+    public func deleteDownloads(forSourceID sourceID: String) {
+        let matching = fetchAllRecords().filter { $0.sourceID == sourceID }
+        guard !matching.isEmpty else { return }
+
+        for record in matching {
+            let sid = record.streamID
+            activeTasks.removeValue(forKey: sid)?.cancel()
+            #if os(iOS)
+            activeAssetTasks.removeValue(forKey: sid)?.cancel()
+            pendingHLSBookmarks.removeValue(forKey: sid)
+            completedHLSStreamIDs.remove(sid)
+            #endif
+            pendingPauseWrites.removeValue(forKey: sid)?.cancel()
+            bytesPerSecondByID.removeValue(forKey: sid)
+            lastByteSampleByID.removeValue(forKey: sid)
+            pausedByPlaybackIDs.remove(sid)
+
+            if let local = localFileURL(for: record) {
+                try? FileManager.default.removeItem(at: local)
+            }
+            try? FileManager.default.removeItem(at: resumeFile(for: sid))
+            modelContext.delete(record)
+        }
+        try? modelContext.save()
+        notifyObservers()
+    }
+
     public func deleteAllDownloads() {
+        for pauseTask in pendingPauseWrites.values { pauseTask.cancel() }
+        pendingPauseWrites.removeAll()
         for task in activeTasks.values { task.cancel() }
         activeTasks.removeAll()
         #if os(iOS)
@@ -430,6 +522,27 @@ public final class OfflineDownloadManager: NSObject {
     }
 
     public func localFileURL(for record: OfflineDownloadRecord) -> URL? {
+        if let bookmarkData = record.bookmarkData {
+            var isStale = false
+            if let resolved = try? URL(
+                resolvingBookmarkData: bookmarkData,
+                options: [],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ) {
+                if isStale,
+                   let refreshed = try? resolved.bookmarkData(
+                       options: .minimalBookmark,
+                       includingResourceValuesForKeys: nil,
+                       relativeTo: nil
+                   ) {
+                    record.bookmarkData = refreshed
+                    record.updatedAt = Date()
+                    try? modelContext.save()
+                }
+                return resolved
+            }
+        }
         guard let rel = record.localRelativePath, !rel.isEmpty else { return nil }
         return downloadsDirectory.appendingPathComponent(rel)
     }
@@ -531,12 +644,15 @@ public final class OfflineDownloadManager: NSObject {
     private func handleCompletion(
         streamID: String,
         savedRelativePath: String?,
+        bookmarkData: Data? = nil,
         fileSize: Int64?,
         errorDescription: String?
     ) {
         activeTasks.removeValue(forKey: streamID)
         #if os(iOS)
         activeAssetTasks.removeValue(forKey: streamID)
+        pendingHLSBookmarks.removeValue(forKey: streamID)
+        completedHLSStreamIDs.remove(streamID)
         #endif
         bytesPerSecondByID.removeValue(forKey: streamID)
         lastByteSampleByID.removeValue(forKey: streamID)
@@ -556,8 +672,12 @@ public final class OfflineDownloadManager: NSObject {
             record.state = .completed
             record.progress = 1.0
             record.errorMessage = nil
-            if let savedRelativePath {
+            if let bookmarkData {
+                record.bookmarkData = bookmarkData
+                record.localRelativePath = nil
+            } else if let savedRelativePath {
                 record.localRelativePath = savedRelativePath
+                record.bookmarkData = nil
             }
             if let fileSize {
                 record.fileSizeBytes = fileSize
@@ -754,6 +874,22 @@ extension OfflineDownloadManager: URLSessionDownloadDelegate {
         didFinishDownloadingTo location: URL
     ) {
         guard let streamID = downloadTask.taskDescription, !streamID.isEmpty else { return }
+
+        if let httpResponse = downloadTask.response as? HTTPURLResponse,
+           !(200...299).contains(httpResponse.statusCode) {
+            try? FileManager.default.removeItem(at: location)
+            let statusCode = httpResponse.statusCode
+            Task { @MainActor [weak self] in
+                self?.handleCompletion(
+                    streamID: streamID,
+                    savedRelativePath: nil,
+                    fileSize: nil,
+                    errorDescription: "Sunucu indirmeyi reddetti (HTTP \(statusCode))."
+                )
+            }
+            return
+        }
+
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let dir = appSupport.appendingPathComponent("PrismTV/Downloads", isDirectory: true)
@@ -819,7 +955,17 @@ extension OfflineDownloadManager: URLSessionDownloadDelegate {
         task: URLSessionTask,
         didCompleteWithError error: Error?
     ) {
-        guard let error, let streamID = task.taskDescription, !streamID.isEmpty else { return }
+        guard let streamID = task.taskDescription, !streamID.isEmpty else { return }
+        guard let error else {
+            #if os(iOS)
+            if task is AVAssetDownloadTask {
+                Task { @MainActor [weak self] in
+                    self?.completeHLSIfReady(streamID: streamID)
+                }
+            }
+            #endif
+            return
+        }
         let nsError = error as NSError
         let taskIdentifier = task.taskIdentifier
         if nsError.code == NSURLErrorCancelled {
@@ -844,6 +990,51 @@ extension OfflineDownloadManager: URLSessionDownloadDelegate {
             )
         }
     }
+
+    #if os(iOS)
+    private func stageHLSBookmark(
+        streamID: String,
+        bookmarkData: Data?,
+        fileSize: Int64?,
+        errorDescription: String?
+    ) {
+        if let errorDescription {
+            handleCompletion(
+                streamID: streamID,
+                savedRelativePath: nil,
+                fileSize: nil,
+                errorDescription: errorDescription
+            )
+            return
+        }
+        guard let bookmarkData else { return }
+        pendingHLSBookmarks[streamID] = (bookmarkData, fileSize)
+        if completedHLSStreamIDs.remove(streamID) != nil {
+            pendingHLSBookmarks.removeValue(forKey: streamID)
+            handleCompletion(
+                streamID: streamID,
+                savedRelativePath: nil,
+                bookmarkData: bookmarkData,
+                fileSize: fileSize,
+                errorDescription: nil
+            )
+        }
+    }
+
+    private func completeHLSIfReady(streamID: String) {
+        if let staged = pendingHLSBookmarks.removeValue(forKey: streamID) {
+            handleCompletion(
+                streamID: streamID,
+                savedRelativePath: nil,
+                bookmarkData: staged.bookmarkData,
+                fileSize: staged.fileSize,
+                errorDescription: nil
+            )
+        } else {
+            completedHLSStreamIDs.insert(streamID)
+        }
+    }
+    #endif
 
     public nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         guard let identifier = session.configuration.identifier else { return }
@@ -882,32 +1073,41 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate {
         didFinishDownloadingTo location: URL
     ) {
         guard let streamID = assetDownloadTask.taskDescription, !streamID.isEmpty else { return }
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("PrismTV/Downloads", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        let relName = Self.safeFilename(for: streamID, ext: "movpkg")
-        let destination = dir.appendingPathComponent(relName)
-
-        var packageSize: Int64?
-        var moveError: String?
-        do {
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
+        if let httpResponse = assetDownloadTask.response as? HTTPURLResponse,
+           !(200...299).contains(httpResponse.statusCode) {
+            try? FileManager.default.removeItem(at: location)
+            let statusCode = httpResponse.statusCode
+            Task { @MainActor [weak self] in
+                self?.stageHLSBookmark(
+                    streamID: streamID,
+                    bookmarkData: nil,
+                    fileSize: nil,
+                    errorDescription: "Sunucu HLS indirmesini reddetti (HTTP \(statusCode))."
+                )
             }
-            try FileManager.default.moveItem(at: location, to: destination)
-            packageSize = Self.directorySizeBytes(at: destination)
+            return
+        }
+
+        let packageSize = Self.directorySizeBytes(at: location)
+        var createdBookmark: Data?
+        var bookmarkError: String?
+        do {
+            createdBookmark = try location.bookmarkData(
+                options: .minimalBookmark,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
         } catch {
-            moveError = error.localizedDescription
+            bookmarkError = error.localizedDescription
         }
 
         Task { @MainActor [weak self] in
-            self?.handleCompletion(
+            self?.stageHLSBookmark(
                 streamID: streamID,
-                savedRelativePath: relName,
+                bookmarkData: createdBookmark,
                 fileSize: packageSize,
-                errorDescription: moveError
+                errorDescription: bookmarkError
             )
         }
     }

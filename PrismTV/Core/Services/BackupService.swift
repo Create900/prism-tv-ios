@@ -172,6 +172,23 @@ public final class BackupService {
         }
     }
 
+    public static func redactSensitiveURLString(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        guard var components = URLComponents(string: raw) else { return raw }
+        components.user = nil
+        components.password = nil
+        if let items = components.queryItems {
+            components.queryItems = items.map { item in
+                let lower = item.name.lowercased()
+                if lower == "username" || lower == "password" || lower == "user" || lower == "pass" {
+                    return URLQueryItem(name: item.name, value: "REDACTED")
+                }
+                return item
+            }
+        }
+        return components.string
+    }
+
     public func exportBackup(includeSecrets: Bool = false) throws -> Data {
         let sources = (try? modelContext.fetch(FetchDescriptor<PlaylistSource>())) ?? []
         let favorites = (try? modelContext.fetch(FetchDescriptor<FavoriteRecord>())) ?? []
@@ -181,16 +198,18 @@ public final class BackupService {
             let secret: String? = includeSecrets
                 ? (KeychainHelper.loadSecret(account: "xtream_pw_\(src.id)") ?? src.xtreamPassword)
                 : nil
+            let exportedM3U = includeSecrets ? src.m3uURLString : Self.redactSensitiveURLString(src.m3uURLString)
+            let exportedEPG = includeSecrets ? src.epgURLString : Self.redactSensitiveURLString(src.epgURLString)
 
             return BackupPlaylistSourceDTO(
                 id: src.id,
                 name: src.name,
                 sourceTypeRaw: src.sourceTypeRaw,
-                m3uURLString: src.m3uURLString,
+                m3uURLString: exportedM3U,
                 xtreamHost: src.xtreamHost,
                 xtreamUsername: src.xtreamUsername,
                 xtreamPasswordSecret: secret,
-                epgURLString: src.epgURLString,
+                epgURLString: exportedEPG,
                 isActive: src.isActive,
                 liveCount: src.liveCount,
                 movieCount: src.movieCount,
@@ -257,7 +276,7 @@ public final class BackupService {
         }
 
         let existingSources = (try? modelContext.fetch(FetchDescriptor<PlaylistSource>())) ?? []
-        var sourcesByID = Dictionary(uniqueKeysWithValues: existingSources.map { ($0.id, $0) })
+        var sourcesByID = Dictionary(existingSources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var sourcesRestored = 0
         for dto in payload.sources {
@@ -313,7 +332,7 @@ public final class BackupService {
         }
 
         let existingProgress = (try? modelContext.fetch(FetchDescriptor<WatchProgressRecord>())) ?? []
-        var progressByID = Dictionary(uniqueKeysWithValues: existingProgress.map { ($0.streamID, $0) })
+        var progressByID = Dictionary(existingProgress.map { ($0.streamID, $0) }, uniquingKeysWith: { first, _ in first })
         var progressRestored = 0
         for dto in payload.watchProgress {
             if let existing = progressByID[dto.streamID] {

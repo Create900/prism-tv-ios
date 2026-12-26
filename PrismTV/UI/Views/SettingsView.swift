@@ -24,6 +24,7 @@ public struct SettingsView: View {
     @State private var isAddSourceSheetOpen: Bool = false
     @State private var isSourcesManagerOpen: Bool = false
     @State private var isEditSourceSheetOpen: Bool = false
+    @State private var isLocalM3UReimportOpen: Bool = false
     @State private var isHiddenCategoriesSheetOpen: Bool = false
     @State private var isClearDownloadsConfirmOpen: Bool = false
     @State private var includeSecretsInBackup: Bool = false
@@ -287,14 +288,20 @@ public struct SettingsView: View {
                 }
                 .buttonStyle(PrismScaleButtonStyle())
 
+                let isLocalM3U = source.sourceType == .m3uURL
+                    && (source.m3uURLString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
                 Button {
-                    playlistVM.refreshActiveSource {
-                        onSourceUpdated()
+                    if isLocalM3U {
+                        isLocalM3UReimportOpen = true
+                    } else {
+                        playlistVM.refreshActiveSource {
+                            onSourceUpdated()
+                        }
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "arrow.clockwise")
-                        Text("Yenile")
+                        Image(systemName: isLocalM3U ? "doc.badge.arrow.up" : "arrow.clockwise")
+                        Text(isLocalM3U ? "Dosyayı Yeniden Seç" : "Yenile")
                     }
                     .font(PrismTypography.labelLarge)
                     .foregroundStyle(PrismColors.textPrimary)
@@ -311,6 +318,19 @@ public struct SettingsView: View {
                 .fill(PrismColors.surface)
                 .overlay(shape.strokeBorder(PrismColors.hairline, lineWidth: 0.75))
         )
+        .fileImporter(
+            isPresented: $isLocalM3UReimportOpen,
+            allowedContentTypes: [.item]
+        ) { result in
+            switch result {
+            case .success(let url):
+                playlistVM.replaceLocalM3UFile(for: source, url: url) {
+                    onSourceUpdated()
+                }
+            case .failure(let error):
+                playlistVM.errorMessage = error.localizedDescription
+            }
+        }
     }
 
     private func countChip(_ label: String) -> some View {
@@ -394,7 +414,7 @@ public struct SettingsView: View {
             HStack {
                 Spacer()
                 Picker("", selection: $enginePreferenceRaw) {
-                    ForEach(PlayerEnginePreference.allCases, id: \.rawValue) { pref in
+                    ForEach(PlayerEnginePreference.availableCases, id: \.rawValue) { pref in
                         Text(pref.displayName).tag(pref.rawValue)
                     }
                 }
@@ -902,7 +922,14 @@ public struct SettingsView: View {
     }
 
     private func activeSourceSubtitle(_ source: PlaylistSource) -> String {
-        let kindLabel = source.sourceType == .xtreamCodes ? "Xtream Codes" : "M3U Bağlantısı"
+        let kindLabel: String
+        if source.sourceType == .xtreamCodes {
+            kindLabel = "Xtream Codes"
+        } else if source.m3uURLString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+            kindLabel = "Yerel M3U Dosyası"
+        } else {
+            kindLabel = "M3U Bağlantısı"
+        }
         if let synced = source.lastSyncedAt {
             return "\(kindLabel) · \(synced.formatted(.relative(presentation: .named))) güncellendi"
         }
@@ -1049,13 +1076,19 @@ private struct EditSourceSheet: View {
                             }
                         }
                     }
-                } else {
+                } else if (source.m3uURLString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) {
                     Section("M3U Bağlantısı") {
                         TextField("M3U / M3U8 URL", text: $m3uURL)
                             .autocorrectionDisabled()
                             #if os(iOS)
                             .textInputAutocapitalization(.never)
                             #endif
+                    }
+                } else {
+                    Section("Yerel M3U Dosyası") {
+                        Text("Bu kaynak cihazdaki yerel bir M3U dosyasından içe aktarıldı. Dosyayı güncellemek için Ayarlar ekranındaki \"Dosyayı Yeniden Seç\" butonunu kullanın.")
+                            .font(PrismTypography.bodyMedium)
+                            .foregroundStyle(PrismColors.textSecondary)
                     }
                 }
 

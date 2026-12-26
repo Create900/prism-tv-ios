@@ -77,6 +77,9 @@ public final class PlayerViewModel {
         epgPair: ChannelEPGPair? = nil,
         startTimeSeconds: Double = 0
     ) {
+        if currentItem != nil {
+            persistWatchProgress(force: true)
+        }
         currentItem = item
         currentSeriesTitle = nil
         episodesQueue = []
@@ -140,6 +143,9 @@ public final class PlayerViewModel {
         allEpisodes: [EpisodeItem],
         startTimeSeconds: Double = 0
     ) {
+        if currentItem != nil {
+            persistWatchProgress(force: true)
+        }
         let syntheticItem = StreamItem(
             id: episode.id,
             sourceID: sourceID,

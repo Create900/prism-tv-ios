@@ -75,8 +75,8 @@ final class AppContainer {
         let context = resolvedModelContainer.mainContext
         let notifService = LocalNotificationService()
         let monitor = NetworkMonitor()
-        let repo = PlaylistRepository(modelContext: context, catalogStore: resolvedCatalogStore)
         let dlManager = OfflineDownloadManager(modelContext: context, notificationService: notifService)
+        let repo = PlaylistRepository(modelContext: context, catalogStore: resolvedCatalogStore, downloadManager: dlManager)
         let backupSvc = BackupService(modelContext: context)
 
         self.networkMonitor = monitor

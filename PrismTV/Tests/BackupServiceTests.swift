@@ -169,5 +169,29 @@ final class BackupServiceTests: XCTestCase {
             XCTAssertEqual(err as? BackupError, .unsupportedSchemaVersion(99))
         }
     }
+
+    @MainActor
+    func testExportBackupRedactsURLCredentialsWhenSecretsExcluded() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        defer { _ = container }
+
+        let src = PlaylistSource(
+            name: "Gizli Liste",
+            sourceType: .m3uURL,
+            m3uURLString: "https://ali:sifre123@example.invalid/get.php?username=ali&password=secret99&type=m3u_plus",
+            epgURLString: "https://example.invalid/xmltv.php?user=ali&pass=topsecret"
+        )
+        context.insert(src)
+        try context.save()
+
+        let service = BackupService(modelContext: context)
+        let redactedData = try service.exportBackup(includeSecrets: false)
+        let redactedJSON = String(decoding: redactedData, as: UTF8.self)
+        XCTAssertFalse(redactedJSON.contains("sifre123"))
+        XCTAssertFalse(redactedJSON.contains("secret99"))
+        XCTAssertFalse(redactedJSON.contains("topsecret"))
+        XCTAssertTrue(redactedJSON.contains("REDACTED"))
+    }
 }
 #endif

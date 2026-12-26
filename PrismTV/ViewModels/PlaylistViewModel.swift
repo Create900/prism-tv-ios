@@ -131,6 +131,44 @@ public final class PlaylistViewModel {
         }
     }
 
+    public func replaceLocalM3UFile(
+        for source: PlaylistSource,
+        url: URL,
+        onSuccess: @MainActor @escaping () -> Void = {}
+    ) {
+        guard !isImporting else { return }
+        errorMessage = nil
+        isImporting = true
+        importProgress = ImportProgress(phase: "Yerel dosya okunuyor...", parsedItems: 0, fractionCompleted: 0.1)
+
+        importTask = Task { [weak self] in
+            guard let self else { return }
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            do {
+                let data = try Data(contentsOf: url)
+                try await repository.replaceLocalM3UFile(for: source, data: data) { [weak self] progress in
+                    self?.importProgress = progress
+                }
+                guard !Task.isCancelled else { return }
+                self.reloadSources()
+                self.isImporting = false
+                self.backupService?.performAutoBackupIfNeeded(force: true)
+                onSuccess()
+            } catch is CancellationError {
+                self.isImporting = false
+            } catch {
+                self.isImporting = false
+                self.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     public func importLocalM3UFile(url: URL, onSuccess: @MainActor @escaping () -> Void = {}) {
         guard !isImporting else { return }
         errorMessage = nil
@@ -182,6 +220,44 @@ public final class PlaylistViewModel {
         }
     }
 
+    public func replaceLocalM3UFile(
+        for source: PlaylistSource,
+        url: URL,
+        onSuccess: @MainActor @escaping () -> Void = {}
+    ) {
+        guard !isImporting else { return }
+        errorMessage = nil
+        isImporting = true
+        importProgress = ImportProgress(phase: "Yerel dosya okunuyor...", parsedItems: 0, fractionCompleted: 0.1)
+
+        importTask = Task { [weak self] in
+            guard let self else { return }
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            do {
+                let data = try Data(contentsOf: url)
+                try await repository.replaceLocalM3UFile(for: source, data: data) { [weak self] progress in
+                    self?.importProgress = progress
+                }
+                guard !Task.isCancelled else { return }
+                self.reloadSources()
+                self.isImporting = false
+                self.backupService?.performAutoBackupIfNeeded(force: true)
+                onSuccess()
+            } catch is CancellationError {
+                self.isImporting = false
+            } catch {
+                self.isImporting = false
+                self.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     public func cancelImport() {
         importTask?.cancel()
         importTask = nil
@@ -202,6 +278,44 @@ public final class PlaylistViewModel {
                 }
                 self.reloadSources()
                 self.isImporting = false
+                onSuccess()
+            } catch is CancellationError {
+                self.isImporting = false
+            } catch {
+                self.isImporting = false
+                self.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func replaceLocalM3UFile(
+        for source: PlaylistSource,
+        url: URL,
+        onSuccess: @MainActor @escaping () -> Void = {}
+    ) {
+        guard !isImporting else { return }
+        errorMessage = nil
+        isImporting = true
+        importProgress = ImportProgress(phase: "Yerel dosya okunuyor...", parsedItems: 0, fractionCompleted: 0.1)
+
+        importTask = Task { [weak self] in
+            guard let self else { return }
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            do {
+                let data = try Data(contentsOf: url)
+                try await repository.replaceLocalM3UFile(for: source, data: data) { [weak self] progress in
+                    self?.importProgress = progress
+                }
+                guard !Task.isCancelled else { return }
+                self.reloadSources()
+                self.isImporting = false
+                self.backupService?.performAutoBackupIfNeeded(force: true)
                 onSuccess()
             } catch is CancellationError {
                 self.isImporting = false

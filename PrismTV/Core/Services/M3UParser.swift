@@ -41,6 +41,7 @@ public actor M3UParser {
         let effectiveBatchSize = max(1, batchSize)
 
         for rawSubstring in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            try Task.checkCancellation()
             let line = rawSubstring.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { continue }
 
@@ -336,6 +337,15 @@ public actor M3UParser {
             }
         }
 
+        if let trOrdMatch = trOrdinalEpisodeRegex.firstMatch(in: text, options: [], range: range),
+           trOrdMatch.numberOfRanges >= 3 {
+            let sStr = nsText.substring(with: trOrdMatch.range(at: 1))
+            let eStr = nsText.substring(with: trOrdMatch.range(at: 2))
+            if let s = Int(sStr), let e = Int(eStr) {
+                return (s, e)
+            }
+        }
+
         return nil
     }
 
@@ -382,6 +392,12 @@ public actor M3UParser {
                 withTemplate: ""
             )
             value = trEpisodeRegex.stringByReplacingMatches(
+                in: value,
+                options: [],
+                range: NSRange(location: 0, length: value.utf16.count),
+                withTemplate: ""
+            )
+            value = trOrdinalEpisodeRegex.stringByReplacingMatches(
                 in: value,
                 options: [],
                 range: NSRange(location: 0, length: value.utf16.count),
@@ -483,7 +499,11 @@ public actor M3UParser {
         options: [.caseInsensitive]
     )
     private static let trEpisodeRegex = try! NSRegularExpression(
-        pattern: #"(?:Sezon|Season)\s*(\d{1,2})\s*[-_.]?\s*(?:Bölüm|Bolum|Episode)\s*(\d{1,4})"#,
+        pattern: #"(?:Sezon|Season)\s*(\d{1,2})\s*[-_.,:]?\s*(?:Bölüm|Bolum|Episode)\s*(\d{1,4})"#,
+        options: [.caseInsensitive]
+    )
+    private static let trOrdinalEpisodeRegex = try! NSRegularExpression(
+        pattern: #"(\d{1,2})\s*\.?\s*(?:Sezon|Season)\s*[-_.,:]?\s*(\d{1,4})\s*\.?\s*(?:Bölüm|Bolum|Episode)"#,
         options: [.caseInsensitive]
     )
     private static let yearRegex = try! NSRegularExpression(

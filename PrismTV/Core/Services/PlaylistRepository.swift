@@ -6,6 +6,8 @@ import SwiftData
 public enum RepositoryError: Error, LocalizedError, Sendable {
     case invalidPlaylistURL
     case emptyPlaylist
+    case httpError(Int)
+    case localFileRefreshRequired
 
     public var errorDescription: String? {
         switch self {
@@ -13,6 +15,10 @@ public enum RepositoryError: Error, LocalizedError, Sendable {
             return "Geçerli bir M3U veya EPG URL adresi girin."
         case .emptyPlaylist:
             return "Bu listeden oynatılabilir akış bulunamadı."
+        case .httpError(let statusCode):
+            return "Sunucu HTTP \(statusCode) hatası döndürdü."
+        case .localFileRefreshRequired:
+            return "Yerel M3U dosyaları sunucudan yenilenemez. Ayarlar'dan 'Dosyayı Yeniden Seç' seçeneğini kullanın."
         }
     }
 }
@@ -22,6 +28,7 @@ public enum RepositoryError: Error, LocalizedError, Sendable {
 public final class PlaylistRepository {
     private let modelContext: ModelContext
     private let catalogStore: CatalogStore
+    private let downloadManager: OfflineDownloadManager?
     private let m3uParser: M3UParser
     private let xtreamService: XtreamService
     private let epgParser: EPGParser
@@ -30,6 +37,7 @@ public final class PlaylistRepository {
     public init(
         modelContext: ModelContext,
         catalogStore: CatalogStore,
+        downloadManager: OfflineDownloadManager? = nil,
         m3uParser: M3UParser = M3UParser(),
         xtreamService: XtreamService = XtreamService(),
         epgParser: EPGParser = EPGParser(),
@@ -37,6 +45,7 @@ public final class PlaylistRepository {
     ) {
         self.modelContext = modelContext
         self.catalogStore = catalogStore
+        self.downloadManager = downloadManager
         self.m3uParser = m3uParser
         self.xtreamService = xtreamService
         self.epgParser = epgParser
@@ -61,7 +70,8 @@ public final class PlaylistRepository {
         var request = URLRequest(url: url)
         request.timeoutInterval = 90
         request.setValue(NetworkConfig.userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, _) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request)
+        try validateHTTPResponse(response)
 
         return try await importM3UData(
             name: name,
@@ -87,36 +97,49 @@ public final class PlaylistRepository {
             epgURLString: epgURLString?.trimmingCharacters(in: .whitespacesAndNewlines)
         )
 
-        deactivateAllSources()
-        source.isActive = true
-        modelContext.insert(source)
-
-        try await catalogStore.deleteCatalog(sourceID: source.id)
+        try await catalogStore.beginStaging(sourceID: source.id)
 
         let counter = ProgressCounter()
         let store = catalogStore
-        let stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
-            try await store.insertBatch(batch)
-            let total = await counter.add(batch.count)
-            await MainActor.run {
-                onProgress(ImportProgress(phase: "Kanallar ve katalog işleniyor...", parsedItems: total, fractionCompleted: nil))
+        let stats: M3UParser.ParseStats
+        do {
+            stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
+                try await store.insertStagingBatch(batch)
+                let total = await counter.add(batch.count)
+                await MainActor.run {
+                    onProgress(ImportProgress(phase: "Kanallar ve katalog işleniyor...", parsedItems: total, fractionCompleted: nil))
+                }
             }
+        } catch {
+            await catalogStore.discardStaging(sourceID: source.id)
+            throw error
         }
 
         guard (stats.liveCount + stats.movieCount + stats.episodeCount) > 0 else {
-            modelContext.delete(source)
+            await catalogStore.discardStaging(sourceID: source.id)
             throw RepositoryError.emptyPlaylist
         }
 
+        _ = try await catalogStore.commitStaging(sourceID: source.id)
+
+        deactivateAllSources()
+        source.isActive = true
         source.liveCount = stats.liveCount
         source.movieCount = stats.movieCount
         source.seriesCount = stats.seriesCount
         source.lastSyncedAt = Date()
-        try modelContext.save()
+        modelContext.insert(source)
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.delete(source)
+            try? await catalogStore.deleteCatalog(sourceID: source.id)
+            throw error
+        }
 
         if let epgURLString, !epgURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             onProgress(ImportProgress(phase: "EPG rehberi yükleniyor...", parsedItems: stats.liveCount + stats.movieCount + stats.episodeCount, fractionCompleted: nil))
-            try? await syncEPG(fromURLString: epgURLString)
+            try? await syncEPG(fromURLString: epgURLString, sourceID: source.id)
         }
 
         return source
@@ -147,11 +170,25 @@ public final class PlaylistRepository {
         applyXtreamAccountInfo(auth.userInfo, to: source)
         KeychainHelper.saveSecret(password, account: "xtream_pw_\(source.id)")
 
+        do {
+            try await ingestXtreamCatalog(into: source, onProgress: onProgress)
+        } catch {
+            KeychainHelper.deleteSecret(account: "xtream_pw_\(source.id)")
+            try? await catalogStore.deleteCatalog(sourceID: source.id)
+            throw error
+        }
+
         deactivateAllSources()
         source.isActive = true
         modelContext.insert(source)
-
-        try await ingestXtreamCatalog(into: source, onProgress: onProgress)
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.delete(source)
+            KeychainHelper.deleteSecret(account: "xtream_pw_\(source.id)")
+            try? await catalogStore.deleteCatalog(sourceID: source.id)
+            throw error
+        }
         return source
     }
 
@@ -201,25 +238,44 @@ public final class PlaylistRepository {
     ) async throws {
         switch source.sourceType {
         case .m3uURL:
-            guard let rawURL = source.m3uURLString, let url = URL(string: rawURL) else {
+            guard let rawURL = source.m3uURLString?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawURL.isEmpty else {
+                throw RepositoryError.localFileRefreshRequired
+            }
+            guard let url = URL(string: rawURL), url.scheme != nil else {
                 throw RepositoryError.invalidPlaylistURL
             }
             onProgress(ImportProgress(phase: "Liste yenileniyor...", parsedItems: 0, fractionCompleted: nil))
             var request = URLRequest(url: url)
             request.timeoutInterval = 90
             request.setValue(NetworkConfig.userAgent, forHTTPHeaderField: "User-Agent")
-            let (data, _) = try await session.data(for: request)
-            try await catalogStore.deleteCatalog(sourceID: source.id)
+            let (data, response) = try await session.data(for: request)
+            try validateHTTPResponse(response)
+
+            try await catalogStore.beginStaging(sourceID: source.id)
 
             let counter = ProgressCounter()
             let store = catalogStore
-            let stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
-                try await store.insertBatch(batch)
-                let total = await counter.add(batch.count)
-                await MainActor.run {
-                    onProgress(ImportProgress(phase: "Katalog güncelleniyor...", parsedItems: total, fractionCompleted: nil))
+            let stats: M3UParser.ParseStats
+            do {
+                stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
+                    try await store.insertStagingBatch(batch)
+                    let total = await counter.add(batch.count)
+                    await MainActor.run {
+                        onProgress(ImportProgress(phase: "Katalog güncelleniyor...", parsedItems: total, fractionCompleted: nil))
+                    }
                 }
+            } catch {
+                await catalogStore.discardStaging(sourceID: source.id)
+                throw error
             }
+
+            guard (stats.liveCount + stats.movieCount + stats.episodeCount) > 0 else {
+                await catalogStore.discardStaging(sourceID: source.id)
+                throw RepositoryError.emptyPlaylist
+            }
+
+            _ = try await catalogStore.commitStaging(sourceID: source.id)
             source.liveCount = stats.liveCount
             source.movieCount = stats.movieCount
             source.seriesCount = stats.seriesCount
@@ -227,11 +283,46 @@ public final class PlaylistRepository {
             try modelContext.save()
 
             if let epg = source.epgURLString, !epg.isEmpty {
-                try? await syncEPG(fromURLString: epg)
+                try? await syncEPG(fromURLString: epg, sourceID: source.id)
             }
         case .xtreamCodes:
             try await ingestXtreamCatalog(into: source, onProgress: onProgress)
         }
+    }
+
+    public func replaceLocalM3UFile(
+        for source: PlaylistSource,
+        data: Data,
+        onProgress: @MainActor @Sendable (ImportProgress) -> Void = { _ in }
+    ) async throws {
+        try await catalogStore.beginStaging(sourceID: source.id)
+        let counter = ProgressCounter()
+        let store = catalogStore
+        let stats: M3UParser.ParseStats
+        do {
+            stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
+                try await store.insertStagingBatch(batch)
+                let total = await counter.add(batch.count)
+                await MainActor.run {
+                    onProgress(ImportProgress(phase: "Yerel liste güncelleniyor...", parsedItems: total, fractionCompleted: nil))
+                }
+            }
+        } catch {
+            await catalogStore.discardStaging(sourceID: source.id)
+            throw error
+        }
+
+        guard (stats.liveCount + stats.movieCount + stats.episodeCount) > 0 else {
+            await catalogStore.discardStaging(sourceID: source.id)
+            throw RepositoryError.emptyPlaylist
+        }
+
+        _ = try await catalogStore.commitStaging(sourceID: source.id)
+        source.liveCount = stats.liveCount
+        source.movieCount = stats.movieCount
+        source.seriesCount = stats.seriesCount
+        source.lastSyncedAt = Date()
+        try modelContext.save()
     }
 
     public func setActiveSource(_ source: PlaylistSource) throws {
@@ -243,6 +334,23 @@ public final class PlaylistRepository {
     public func deleteSource(_ source: PlaylistSource) async throws {
         let deletedID = source.id
         KeychainHelper.deleteSecret(account: "xtream_pw_\(deletedID)")
+        downloadManager?.deleteDownloads(forSourceID: deletedID)
+
+        let favDescriptor = FetchDescriptor<FavoriteRecord>(
+            predicate: #Predicate { $0.sourceID == deletedID }
+        )
+        for fav in (try? modelContext.fetch(favDescriptor)) ?? [] {
+            modelContext.delete(fav)
+        }
+
+        let progressDescriptor = FetchDescriptor<WatchProgressRecord>(
+            predicate: #Predicate { $0.sourceID == deletedID }
+        )
+        for progress in (try? modelContext.fetch(progressDescriptor)) ?? [] {
+            modelContext.delete(progress)
+        }
+
+        UserDefaults.standard.removeObject(forKey: "prism_recent_live_ids_\(deletedID)")
         modelContext.delete(source)
         try await catalogStore.deleteCatalog(sourceID: deletedID)
 
@@ -345,6 +453,8 @@ public final class PlaylistRepository {
             return []
         }
 
+        let placeholderMeta = try? await catalogStore.fetchSeriesPlaceholderMetadata(sourceID: sourceID, seriesKey: seriesKey)
+
         let info = try await xtreamService.fetchSeriesInfo(
             host: host,
             username: username,
@@ -357,6 +467,7 @@ public final class PlaylistRepository {
         for (seasonKey, rawEpisodes) in (info.episodes ?? [:]) {
             let fallbackSeason = Int(seasonKey) ?? 1
             for dto in rawEpisodes {
+                try Task.checkCancellation()
                 let sNum = dto.season?.intValue ?? fallbackSeason
                 let eNum = dto.episodeNum?.intValue ?? (order + 1)
                 let epURL = try await xtreamService.buildEpisodeStreamURL(
@@ -377,16 +488,20 @@ public final class PlaylistRepository {
                         groupTitle: groupTitle,
                         cleanGroupTitle: groupTitle,
                         streamURL: epURL,
-                        logoURL: dto.info?.movieImage ?? info.info?.cover,
-                        backdropURL: info.info?.backdropPath?.first,
+                        logoURL: dto.info?.movieImage ?? info.info?.cover ?? placeholderMeta?.logoURL,
+                        backdropURL: info.info?.backdropPath?.first ?? placeholderMeta?.backdropURL,
                         quality: .fhd,
                         containerFormat: StreamContainerFormat.detect(from: epURL),
-                        synopsis: dto.info?.plot ?? info.info?.plot,
+                        year: info.info?.releaseDate.flatMap(M3UParser.extractYear)
+                            ?? placeholderMeta?.year
+                            ?? M3UParser.extractYear(from: seriesTitle),
+                        rating: info.info?.rating?.doubleValue ?? placeholderMeta?.rating,
+                        synopsis: dto.info?.plot ?? info.info?.plot ?? placeholderMeta?.synopsis,
                         seriesKey: seriesKey,
                         seasonNumber: sNum,
                         episodeNumber: eNum,
                         durationSeconds: dto.info?.durationSecs?.intValue,
-                        addedOrder: order
+                        addedOrder: placeholderMeta?.addedOrder ?? order
                     )
                 )
                 order += 1
@@ -419,8 +534,8 @@ public final class PlaylistRepository {
         )
     }
 
-    public func fetchEPG(forTvgIDs tvgIDs: [String], at date: Date = Date()) async throws -> [String: ChannelEPGPair] {
-        try await catalogStore.fetchEPG(forTvgIDs: tvgIDs, at: date)
+    public func fetchEPG(forTvgIDs tvgIDs: [String], sourceID: String? = nil, at date: Date = Date()) async throws -> [String: ChannelEPGPair] {
+        try await catalogStore.fetchEPG(forTvgIDs: tvgIDs, sourceID: sourceID ?? activeSource()?.id, at: date)
     }
 
     public func matchCatalogItems(sourceID: String, titles: [String]) async throws -> CatalogTitleMatches {
@@ -429,15 +544,16 @@ public final class PlaylistRepository {
 
     public func fetchEPGSchedule(
         forTvgIDs tvgIDs: [String],
+        sourceID: String? = nil,
         from startDate: Date,
         to endDate: Date
     ) async throws -> [String: [EPGProgram]] {
-        try await catalogStore.fetchEPGSchedule(forTvgIDs: tvgIDs, from: startDate, to: endDate)
+        try await catalogStore.fetchEPGSchedule(forTvgIDs: tvgIDs, sourceID: sourceID ?? activeSource()?.id, from: startDate, to: endDate)
     }
 
     public func refreshEPG(for source: PlaylistSource) async throws {
         if let epgURL = source.epgURLString?.trimmingCharacters(in: .whitespacesAndNewlines), !epgURL.isEmpty {
-            try await syncEPG(fromURLString: epgURL)
+            try await syncEPG(fromURLString: epgURL, sourceID: source.id)
             return
         }
         if source.sourceType == .xtreamCodes,
@@ -445,7 +561,7 @@ public final class PlaylistRepository {
            let username = source.xtreamUsername,
            let password = resolvedXtreamPassword(for: source) {
             let url = try await xtreamService.buildXMLTVURL(host: host, username: username, password: password)
-            try await syncEPG(fromURLString: url.absoluteString)
+            try await syncEPG(fromURLString: url.absoluteString, sourceID: source.id)
         }
     }
 
@@ -650,8 +766,6 @@ public final class PlaylistRepository {
             throw RepositoryError.invalidPlaylistURL
         }
 
-        try await catalogStore.deleteCatalog(sourceID: source.id)
-
         if let auth = try? await xtreamService.authenticate(host: host, username: username, password: password) {
             applyXtreamAccountInfo(auth.userInfo, to: source)
         }
@@ -664,9 +778,9 @@ public final class PlaylistRepository {
         async let vodCatsTask = xtreamService.fetchVODCategories(host: host, username: username, password: password)
         async let seriesCatsTask = xtreamService.fetchSeriesCategories(host: host, username: username, password: password)
 
-        let liveCats = Dictionary(uniqueKeysWithValues: (try await liveCatsTask).map { ($0.categoryID.value, $0.categoryName) })
-        let vodCats = Dictionary(uniqueKeysWithValues: (try await vodCatsTask).map { ($0.categoryID.value, $0.categoryName) })
-        let seriesCats = Dictionary(uniqueKeysWithValues: (try await seriesCatsTask).map { ($0.categoryID.value, $0.categoryName) })
+        let liveCats = Dictionary((try await liveCatsTask).map { ($0.categoryID.value, $0.categoryName) }, uniquingKeysWith: { first, _ in first })
+        let vodCats = Dictionary((try await vodCatsTask).map { ($0.categoryID.value, $0.categoryName) }, uniquingKeysWith: { first, _ in first })
+        let seriesCats = Dictionary((try await seriesCatsTask).map { ($0.categoryID.value, $0.categoryName) }, uniquingKeysWith: { first, _ in first })
 
         var orderCounter = 0
 
@@ -704,7 +818,6 @@ public final class PlaylistRepository {
             )
             orderCounter += 1
         }
-        try await insertInChunks(liveBuffer, chunkSize: 2_500)
 
         onProgress(ImportProgress(phase: "Film arşivi alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.6))
         let vodDTOs = try await xtreamService.fetchVODStreams(host: host, username: username, password: password)
@@ -741,7 +854,6 @@ public final class PlaylistRepository {
             )
             orderCounter += 1
         }
-        try await insertInChunks(vodBuffer, chunkSize: 2_500)
 
         onProgress(ImportProgress(phase: "Dizi kataloğu alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.85))
         let seriesDTOs = try await xtreamService.fetchSeries(host: host, username: username, password: password)
@@ -776,18 +888,31 @@ public final class PlaylistRepository {
             )
             orderCounter += 1
         }
-        try await insertInChunks(seriesBuffer, chunkSize: 2_500)
+
+        var combinedBuffer: [StreamItem] = []
+        combinedBuffer.reserveCapacity(liveBuffer.count + vodBuffer.count + seriesBuffer.count)
+        combinedBuffer.append(contentsOf: liveBuffer)
+        combinedBuffer.append(contentsOf: vodBuffer)
+        combinedBuffer.append(contentsOf: seriesBuffer)
+
+        guard !combinedBuffer.isEmpty else {
+            throw RepositoryError.emptyPlaylist
+        }
+
+        try await catalogStore.replaceCatalog(sourceID: source.id, items: combinedBuffer)
 
         let stats = try await catalogStore.fetchStats(sourceID: source.id)
         source.liveCount = stats.liveCount
         source.movieCount = stats.movieCount
         source.seriesCount = stats.seriesCount
         source.lastSyncedAt = Date()
-        try modelContext.save()
+        if source.modelContext != nil {
+            try modelContext.save()
+        }
 
         let resolvedEPG = try? await xtreamService.buildXMLTVURL(host: host, username: username, password: password).absoluteString
         if let epg = source.epgURLString ?? resolvedEPG, !epg.isEmpty {
-            try? await syncEPG(fromURLString: epg)
+            try? await syncEPG(fromURLString: epg, sourceID: source.id)
         }
 
         onProgress(ImportProgress(phase: "Hazır", parsedItems: orderCounter, fractionCompleted: 1.0))
@@ -816,12 +941,19 @@ public final class PlaylistRepository {
         }
     }
 
-    private func syncEPG(fromURLString rawURL: String) async throws {
+    private func validateHTTPResponse(_ response: URLResponse) throws {
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw RepositoryError.httpError(http.statusCode)
+        }
+    }
+
+    private func syncEPG(fromURLString rawURL: String, sourceID: String) async throws {
         guard let url = URL(string: rawURL.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
-        let (data, _) = try await session.data(from: url)
+        let (data, response) = try await session.data(from: url)
+        try validateHTTPResponse(response)
         let parsed = await epgParser.parse(data: data)
         if !parsed.isEmpty {
-            try await catalogStore.replaceEPG(parsed)
+            try await catalogStore.replaceEPG(parsed, sourceID: sourceID)
         }
     }
 }

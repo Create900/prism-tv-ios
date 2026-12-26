@@ -29,6 +29,30 @@ public struct FlexibleString: Decodable, Sendable, Hashable {
     }
 }
 
+public struct FlexibleStringArray: Decodable, Sendable, Hashable {
+    public let values: [String]
+
+    public init(_ values: [String] = []) {
+        self.values = values
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            values = []
+        } else if let array = try? container.decode([String].self) {
+            values = array
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        } else if let single = try? container.decode(String.self) {
+            let trimmed = single.trimmingCharacters(in: .whitespacesAndNewlines)
+            values = trimmed.isEmpty ? [] : [trimmed]
+        } else {
+            values = []
+        }
+    }
+}
+
 public struct XtreamAuthResponse: Decodable, Sendable {
     public let userInfo: XtreamUserInfo?
     public let serverInfo: XtreamServerInfo?
@@ -152,6 +176,19 @@ public struct XtreamSeriesDTO: Decodable, Sendable {
         case categoryID = "category_id"
         case backdropPath = "backdrop_path"
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        seriesID = try container.decode(FlexibleString.self, forKey: .seriesID)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
+        cover = try container.decodeIfPresent(String.self, forKey: .cover)
+        plot = try container.decodeIfPresent(String.self, forKey: .plot)
+        rating = try container.decodeIfPresent(FlexibleString.self, forKey: .rating)
+        releaseDate = try container.decodeIfPresent(String.self, forKey: .releaseDate)
+        categoryID = try container.decodeIfPresent(FlexibleString.self, forKey: .categoryID)
+        let decodedBackdrops = try container.decodeIfPresent(FlexibleStringArray.self, forKey: .backdropPath)?.values
+        backdropPath = (decodedBackdrops?.isEmpty == false) ? decodedBackdrops : nil
+    }
 }
 
 public struct XtreamSeriesInfoResponse: Decodable, Sendable {
@@ -189,6 +226,18 @@ public struct XtreamSeriesInfoDetail: Decodable, Sendable {
         case releaseDate = "releaseDate"
         case rating
         case backdropPath = "backdrop_path"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
+        cover = try container.decodeIfPresent(String.self, forKey: .cover)
+        plot = try container.decodeIfPresent(String.self, forKey: .plot)
+        genre = try container.decodeIfPresent(String.self, forKey: .genre)
+        releaseDate = try container.decodeIfPresent(String.self, forKey: .releaseDate)
+        rating = try container.decodeIfPresent(FlexibleString.self, forKey: .rating)
+        let decodedBackdrops = try container.decodeIfPresent(FlexibleStringArray.self, forKey: .backdropPath)?.values
+        backdropPath = (decodedBackdrops?.isEmpty == false) ? decodedBackdrops : nil
     }
 }
 

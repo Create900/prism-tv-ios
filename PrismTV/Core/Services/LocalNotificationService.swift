@@ -28,6 +28,15 @@ public final class LocalNotificationService {
         #endif
     }
 
+    public func requestAuthorizationIfNotDetermined() async {
+        #if canImport(UserNotifications)
+        let status = await Self.fetchAuthorizationStatus()
+        if status == .notDetermined {
+            _ = await requestAuthorization()
+        }
+        #endif
+    }
+
     @discardableResult
     public func scheduleSideloadlyRenewalReminder(daysFromNow: Int = 6) async -> Bool {
         #if canImport(UserNotifications)

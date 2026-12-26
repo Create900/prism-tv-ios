@@ -165,4 +165,70 @@ final class M3UParserTests: XCTestCase {
         XCTAssertEqual(pair.current?.title, "Ana Haber")
         XCTAssertEqual(pair.next?.title, "Belgesel Kuşağı")
     }
+
+    func testTurkishOrdinalEpisodeExtractionAndTitleClean() {
+        let ep1 = M3UParser.extractSeasonEpisode(from: "Kurtlar Vadisi Sezon 3 Bölüm 5")
+        XCTAssertEqual(ep1?.season, 3)
+        XCTAssertEqual(ep1?.episode, 5)
+
+        let ep2 = M3UParser.extractSeasonEpisode(from: "Kurtlar Vadisi 3. Sezon 5. Bölüm")
+        XCTAssertEqual(ep2?.season, 3)
+        XCTAssertEqual(ep2?.episode, 5)
+
+        let clean = M3UParser.cleanDisplayTitle("Kurtlar Vadisi 3. Sezon 5. Bölüm", stripEpisodeSuffix: true)
+        XCTAssertEqual(clean, "Kurtlar Vadisi")
+    }
+
+    func testCatalogStoreTurkishMatchAndPerSourceEPG() async throws {
+        let dbURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("prism_tr_test_\(UUID().uuidString).sqlite3")
+        defer { try? FileManager.default.removeItem(at: dbURL) }
+
+        let store = try CatalogStore(databaseURL: dbURL)
+        try await store.beginStaging(sourceID: "s1")
+        try await store.insertStagingBatch([
+            StreamItem(
+                id: "m_tr",
+                sourceID: "s1",
+                kind: .movie,
+                name: "ŞAMPİYON İstanbul Güneşi (2024)",
+                cleanTitle: "ŞAMPİYON İstanbul Güneşi",
+                groupTitle: "TR Film",
+                cleanGroupTitle: "TR Film",
+                streamURL: "http://example.invalid/movie/1.mkv",
+                addedOrder: 0
+            )
+        ])
+        let committed = try await store.commitStaging(sourceID: "s1")
+        XCTAssertEqual(committed, 1)
+
+        let matches = try await store.matchCatalogItems(sourceID: "s1", titles: ["sampiyon istanbul gunesi"])
+        XCTAssertEqual(matches.movies.count, 1)
+        XCTAssertEqual(matches.movies.first?.id, "m_tr")
+
+        let now = Date()
+        let p1 = EPGProgram(id: "e1", channelTvgID: "ch1", title: "Kaynak 1", startDate: now.addingTimeInterval(-60), endDate: now.addingTimeInterval(600))
+        let p2 = EPGProgram(id: "e1", channelTvgID: "ch2", title: "Kaynak 2", startDate: now.addingTimeInterval(-60), endDate: now.addingTimeInterval(600))
+        try await store.replaceEPG(["ch1": [p1]], sourceID: "s1")
+        try await store.replaceEPG(["ch2": [p2]], sourceID: "s2")
+
+        let epg1 = try await store.fetchEPG(forTvgIDs: ["ch1", "ch2"], sourceID: "s1", at: now)
+        XCTAssertEqual(epg1["ch1"]?.current?.title, "Kaynak 1")
+        XCTAssertNil(epg1["ch2"])
+    }
+
+    func testXtreamBackdropPathSingleArrayAndNullDecoding() throws {
+        let json = """
+        [
+          { "series_id": 1, "name": "Dizi A", "backdrop_path": ["https://example.invalid/a.jpg"] },
+          { "series_id": 2, "name": "Dizi B", "backdrop_path": "https://example.invalid/b.jpg" },
+          { "series_id": 3, "name": "Dizi C", "backdrop_path": null }
+        ]
+        """
+        let decoded = try JSONDecoder().decode([XtreamSeriesDTO].self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.count, 3)
+        XCTAssertEqual(decoded[0].backdropPath, ["https://example.invalid/a.jpg"])
+        XCTAssertEqual(decoded[1].backdropPath, ["https://example.invalid/b.jpg"])
+        XCTAssertNil(decoded[2].backdropPath)
+    }
 }

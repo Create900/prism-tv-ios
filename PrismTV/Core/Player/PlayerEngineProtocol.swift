@@ -136,6 +136,19 @@ public enum PlayerEnginePreference: String, Codable, Sendable, CaseIterable {
     case ksPlayer
     case externalAdapter
 
+    public static var availableCases: [PlayerEnginePreference] {
+        allCases.filter { pref in
+            if pref == .ksPlayer {
+                #if canImport(KSPlayer)
+                return true
+                #else
+                return false
+                #endif
+            }
+            return true
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .automatic: return "Otomatik (AVPlayer · KSPlayer · VLC)"

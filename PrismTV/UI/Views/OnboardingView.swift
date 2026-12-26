@@ -2,9 +2,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 public struct OnboardingView: View {
+    private enum FieldFocus: Hashable {
+        case name, m3uURL, host, username, password, epgURL
+    }
+
     @Bindable private var viewModel: PlaylistViewModel
     @State private var revealPassword: Bool = false
     @State private var isFileImporterOpen: Bool = false
+    @FocusState private var focusedField: FieldFocus?
 
     private let onImportCompleted: @MainActor @Sendable () -> Void
 
@@ -20,27 +25,35 @@ public struct OnboardingView: View {
         ZStack {
             AmbientAuraBackground(tint: PrismColors.primaryContainer, topHeight: 380)
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    headerEmblem
-                        .padding(.top, 28)
+            ScrollViewReader { scrollProxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 24) {
+                        headerEmblem
+                            .padding(.top, 28)
 
-                    sourceTypeSwitcher
+                        sourceTypeSwitcher
 
-                    formFieldsCard
+                        formFieldsCard
 
-                    if let error = viewModel.errorMessage, !error.isEmpty {
-                        errorBanner(error)
+                        if let error = viewModel.errorMessage, !error.isEmpty {
+                            errorBanner(error)
+                        }
+
+                        connectButton
+
+                        footerPrivacyNote
+                            .padding(.bottom, 28)
                     }
-
-                    connectButton
-
-                    footerPrivacyNote
-                        .padding(.bottom, 28)
+                    .padding(.horizontal, PrismSpacing.pageMargin)
                 }
-                .padding(.horizontal, PrismSpacing.pageMargin)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: focusedField) { _, newField in
+                    guard let newField else { return }
+                    withAnimation(PrismMotion.surfaceSpring) {
+                        scrollProxy.scrollTo(newField, anchor: .center)
+                    }
+                }
             }
-            .scrollDismissesKeyboard(.interactively)
 
             if viewModel.isImporting {
                 CatalogImportPopupView(viewModel: viewModel)
@@ -51,6 +64,16 @@ public struct OnboardingView: View {
         .animation(PrismMotion.surfaceSpring, value: viewModel.isImporting)
         .animation(PrismMotion.stateChange, value: viewModel.selectedSourceType)
         .preferredColorScheme(.dark)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Kapat") {
+                    focusedField = nil
+                }
+                .fontWeight(.semibold)
+                .foregroundStyle(PrismColors.primaryAccent)
+            }
+        }
         .fileImporter(
             isPresented: $isFileImporterOpen,
             allowedContentTypes: [.item]
@@ -141,31 +164,59 @@ public struct OnboardingView: View {
                 icon: "tag",
                 placeholder: "Liste Adı (ör. Ev IPTV)",
                 text: $viewModel.nameInput,
-                capitalization: .words
-            )
+                capitalization: .words,
+                focusID: .name,
+                submitLabel: .next
+            ) {
+                focusedField = viewModel.selectedSourceType == .xtreamCodes ? .host : .m3uURL
+            }
+            .id(FieldFocus.name)
 
             if viewModel.selectedSourceType == .xtreamCodes {
                 recessedField(
                     icon: "server.rack",
                     placeholder: "Sunucu Adresi (ör. http://sunucu:8080)",
                     text: $viewModel.xtreamHostInput,
-                    keyboardType: .URL
-                )
+                    keyboardType: .URL,
+                    focusID: .host,
+                    submitLabel: .next
+                ) {
+                    focusedField = .username
+                }
+                .id(FieldFocus.host)
 
                 recessedField(
                     icon: "person",
                     placeholder: "Kullanıcı Adı",
-                    text: $viewModel.xtreamUsernameInput
-                )
+                    text: $viewModel.xtreamUsernameInput,
+                    focusID: .username,
+                    submitLabel: .next
+                ) {
+                    focusedField = .password
+                }
+                .id(FieldFocus.username)
 
                 recessedPasswordField
+                    .id(FieldFocus.password)
             } else {
                 recessedField(
                     icon: "link",
                     placeholder: "M3U / M3U8 Bağlantı Adresi",
                     text: $viewModel.m3uURLInput,
-                    keyboardType: .URL
-                )
+                    keyboardType: .URL,
+                    focusID: .m3uURL,
+                    submitLabel: viewModel.isEPGExpanded ? .next : .go
+                ) {
+                    if viewModel.isEPGExpanded {
+                        focusedField = .epgURL
+                    } else if viewModel.canSubmitForm {
+                        focusedField = nil
+                        viewModel.connectAndImport(onSuccess: onImportCompleted)
+                    } else {
+                        focusedField = nil
+                    }
+                }
+                .id(FieldFocus.m3uURL)
 
                 Button {
                     isFileImporterOpen = true
@@ -211,8 +262,16 @@ public struct OnboardingView: View {
                     icon: "tv.and.mediabox",
                     placeholder: "XMLTV EPG Bağlantısı",
                     text: $viewModel.epgURLInput,
-                    keyboardType: .URL
-                )
+                    keyboardType: .URL,
+                    focusID: .epgURL,
+                    submitLabel: .go
+                ) {
+                    focusedField = nil
+                    if viewModel.canSubmitForm {
+                        viewModel.connectAndImport(onSuccess: onImportCompleted)
+                    }
+                }
+                .id(FieldFocus.epgURL)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -223,7 +282,10 @@ public struct OnboardingView: View {
         placeholder: String,
         text: Binding<String>,
         keyboardType: UIKeyboardType = .default,
-        capitalization: TextInputAutocapitalization = .never
+        capitalization: TextInputAutocapitalization = .never,
+        focusID: FieldFocus,
+        submitLabel: SubmitLabel = .next,
+        onSubmit: @escaping () -> Void = {}
     ) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
@@ -237,6 +299,9 @@ public struct OnboardingView: View {
                 .keyboardType(keyboardType)
                 .textInputAutocapitalization(capitalization)
                 .autocorrectionDisabled()
+                .focused($focusedField, equals: focusID)
+                .submitLabel(submitLabel)
+                .onSubmit(onSubmit)
         }
         .padding(.horizontal, 14)
         .frame(height: 50)
@@ -268,6 +333,18 @@ public struct OnboardingView: View {
             .foregroundStyle(PrismColors.textPrimary)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .focused($focusedField, equals: .password)
+            .submitLabel(viewModel.isEPGExpanded ? .next : .go)
+            .onSubmit {
+                if viewModel.isEPGExpanded {
+                    focusedField = .epgURL
+                } else if viewModel.canSubmitForm {
+                    focusedField = nil
+                    viewModel.connectAndImport(onSuccess: onImportCompleted)
+                } else {
+                    focusedField = nil
+                }
+            }
 
             Button {
                 revealPassword.toggle()

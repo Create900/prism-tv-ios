@@ -97,21 +97,33 @@ public actor XtreamService {
         return try await fetchJSON(from: url)
     }
 
+    private static func encodedPathSegment(_ raw: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/?#%+")
+        return raw.addingPercentEncoding(withAllowedCharacters: allowed) ?? raw
+    }
+
     public func buildLiveStreamURL(host: String, username: String, password: String, streamID: String, ext: String = "ts") throws -> String {
         let base = try normalizeBaseURL(host)
-        return "\(base.absoluteString)/live/\(username)/\(password)/\(streamID).\(ext)"
+        let u = Self.encodedPathSegment(username.trimmingCharacters(in: .whitespacesAndNewlines))
+        let p = Self.encodedPathSegment(password)
+        return "\(base.absoluteString)/live/\(u)/\(p)/\(streamID).\(ext)"
     }
 
     public func buildMovieStreamURL(host: String, username: String, password: String, streamID: String, ext: String?) throws -> String {
         let base = try normalizeBaseURL(host)
         let resolvedExt = (ext?.isEmpty == false ? ext! : "mp4")
-        return "\(base.absoluteString)/movie/\(username)/\(password)/\(streamID).\(resolvedExt)"
+        let u = Self.encodedPathSegment(username.trimmingCharacters(in: .whitespacesAndNewlines))
+        let p = Self.encodedPathSegment(password)
+        return "\(base.absoluteString)/movie/\(u)/\(p)/\(streamID).\(resolvedExt)"
     }
 
     public func buildEpisodeStreamURL(host: String, username: String, password: String, episodeID: String, ext: String?) throws -> String {
         let base = try normalizeBaseURL(host)
         let resolvedExt = (ext?.isEmpty == false ? ext! : "mkv")
-        return "\(base.absoluteString)/series/\(username)/\(password)/\(episodeID).\(resolvedExt)"
+        let u = Self.encodedPathSegment(username.trimmingCharacters(in: .whitespacesAndNewlines))
+        let p = Self.encodedPathSegment(password)
+        return "\(base.absoluteString)/series/\(u)/\(p)/\(episodeID).\(resolvedExt)"
     }
 
     public func buildXMLTVURL(host: String, username: String, password: String) throws -> URL {

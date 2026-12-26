@@ -80,22 +80,123 @@ public actor CatalogStore {
             try Self.executeStatement(handle, sql: deleteFTS) { stmt in
                 Self.bindText(stmt, index: 1, value: sourceID)
             }
+
+            let deleteEPG = "DELETE FROM epg_programs WHERE source_id = ?;"
+            try Self.executeStatement(handle, sql: deleteEPG) { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
         }
     }
 
-    public func insertBatch(_ items: [StreamItem]) throws {
+    public func beginStaging(sourceID: String) throws {
+        try withTransaction { handle in
+            try Self.executeStatement(handle, sql: "DELETE FROM streams_staging WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+        }
+    }
+
+    public func discardStaging(sourceID: String) {
+        try? withTransaction { handle in
+            try Self.executeStatement(handle, sql: "DELETE FROM streams_staging WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+        }
+    }
+
+    public func insertStagingBatch(_ items: [StreamItem]) throws {
         guard !items.isEmpty else { return }
 
         try withTransaction { handle in
-            let streamSQL = """
-            INSERT OR REPLACE INTO streams (
-                id, source_id, kind, name, clean_title, group_title, clean_group_title,
+            let sql = """
+            INSERT OR REPLACE INTO streams_staging (
+                id, source_id, kind, name, clean_title, normalized_title, group_title, clean_group_title,
                 stream_url, logo_url, backdrop_url, tvg_id, quality, container_format,
                 year, rating, synopsis, series_key, season_number, episode_number,
                 duration_seconds, added_order
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """
+            let stmt = try Self.prepare(handle, sql: sql)
+            defer { sqlite3_finalize(stmt) }
+            try Self.insertStreamRows(items, into: stmt, handle: handle)
+        }
+    }
 
+    @discardableResult
+    public func commitStaging(sourceID: String) throws -> Int {
+        var insertedCount = 0
+        try withTransaction { handle in
+            let countSQL = "SELECT COUNT(*) FROM streams_staging WHERE source_id = ?;"
+            let countStmt = try Self.prepare(handle, sql: countSQL)
+            defer { sqlite3_finalize(countStmt) }
+            Self.bindText(countStmt, index: 1, value: sourceID)
+            if sqlite3_step(countStmt) == SQLITE_ROW {
+                insertedCount = Int(sqlite3_column_int(countStmt, 0))
+            }
+            guard insertedCount > 0 else {
+                try Self.executeStatement(handle, sql: "DELETE FROM streams_staging WHERE source_id = ?;") { stmt in
+                    Self.bindText(stmt, index: 1, value: sourceID)
+                }
+                return
+            }
+
+            try Self.executeStatement(handle, sql: "DELETE FROM streams WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+            try Self.executeStatement(handle, sql: "DELETE FROM streams_fts WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+            try Self.executeStatement(handle, sql: """
+                INSERT INTO streams (
+                    id, source_id, kind, name, clean_title, normalized_title, group_title, clean_group_title,
+                    stream_url, logo_url, backdrop_url, tvg_id, quality, container_format,
+                    year, rating, synopsis, series_key, season_number, episode_number,
+                    duration_seconds, added_order
+                )
+                SELECT
+                    id, source_id, kind, name, clean_title, normalized_title, group_title, clean_group_title,
+                    stream_url, logo_url, backdrop_url, tvg_id, quality, container_format,
+                    year, rating, synopsis, series_key, season_number, episode_number,
+                    duration_seconds, added_order
+                FROM streams_staging WHERE source_id = ?;
+                """) { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+            try Self.executeStatement(handle, sql: """
+                INSERT INTO streams_fts (
+                    stream_id, source_id, kind, clean_title, clean_group_title, name
+                )
+                SELECT id, source_id, kind, clean_title, clean_group_title, name
+                FROM streams_staging WHERE source_id = ?;
+                """) { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+            try Self.executeStatement(handle, sql: "DELETE FROM streams_staging WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+        }
+        return insertedCount
+    }
+
+    public func replaceCatalog(sourceID: String, items: [StreamItem]) throws {
+        guard !items.isEmpty else { return }
+
+        try withTransaction { handle in
+            try Self.executeStatement(handle, sql: "DELETE FROM streams WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+            try Self.executeStatement(handle, sql: "DELETE FROM streams_fts WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
+
+            let streamSQL = """
+            INSERT OR REPLACE INTO streams (
+                id, source_id, kind, name, clean_title, normalized_title, group_title, clean_group_title,
+                stream_url, logo_url, backdrop_url, tvg_id, quality, container_format,
+                year, rating, synopsis, series_key, season_number, episode_number,
+                duration_seconds, added_order
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
             let ftsSQL = """
             INSERT INTO streams_fts (
                 stream_id, source_id, kind, clean_title, clean_group_title, name
@@ -104,11 +205,63 @@ public actor CatalogStore {
 
             let streamStmt = try Self.prepare(handle, sql: streamSQL)
             defer { sqlite3_finalize(streamStmt) }
+            let ftsStmt = try Self.prepare(handle, sql: ftsSQL)
+            defer { sqlite3_finalize(ftsStmt) }
+
+            try Self.insertStreamRows(items, into: streamStmt, handle: handle)
+            for item in items {
+                sqlite3_reset(ftsStmt)
+                sqlite3_clear_bindings(ftsStmt)
+                Self.bindText(ftsStmt, index: 1, value: item.id)
+                Self.bindText(ftsStmt, index: 2, value: item.sourceID)
+                Self.bindText(ftsStmt, index: 3, value: item.kind.rawValue)
+                Self.bindText(ftsStmt, index: 4, value: item.cleanTitle)
+                Self.bindText(ftsStmt, index: 5, value: item.cleanGroupTitle)
+                Self.bindText(ftsStmt, index: 6, value: item.name)
+                guard sqlite3_step(ftsStmt) == SQLITE_DONE else {
+                    throw CatalogStoreError.executionFailed(Self.lastError(handle))
+                }
+            }
+        }
+    }
+
+    public func insertBatch(_ items: [StreamItem]) throws {
+        guard !items.isEmpty else { return }
+
+        try withTransaction { handle in
+            let deleteFtsSQL = "DELETE FROM streams_fts WHERE stream_id = ?;"
+            let streamSQL = """
+            INSERT OR REPLACE INTO streams (
+                id, source_id, kind, name, clean_title, normalized_title, group_title, clean_group_title,
+                stream_url, logo_url, backdrop_url, tvg_id, quality, container_format,
+                year, rating, synopsis, series_key, season_number, episode_number,
+                duration_seconds, added_order
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
+
+            let ftsSQL = """
+            INSERT INTO streams_fts (
+                stream_id, source_id, kind, clean_title, clean_group_title, name
+            ) VALUES (?, ?, ?, ?, ?, ?);
+            """
+
+            let deleteFtsStmt = try Self.prepare(handle, sql: deleteFtsSQL)
+            defer { sqlite3_finalize(deleteFtsStmt) }
+
+            let streamStmt = try Self.prepare(handle, sql: streamSQL)
+            defer { sqlite3_finalize(streamStmt) }
 
             let ftsStmt = try Self.prepare(handle, sql: ftsSQL)
             defer { sqlite3_finalize(ftsStmt) }
 
             for item in items {
+                sqlite3_reset(deleteFtsStmt)
+                sqlite3_clear_bindings(deleteFtsStmt)
+                Self.bindText(deleteFtsStmt, index: 1, value: item.id)
+                guard sqlite3_step(deleteFtsStmt) == SQLITE_DONE else {
+                    throw CatalogStoreError.executionFailed(Self.lastError(handle))
+                }
+
                 sqlite3_reset(streamStmt)
                 sqlite3_clear_bindings(streamStmt)
 
@@ -117,22 +270,23 @@ public actor CatalogStore {
                 Self.bindText(streamStmt, index: 3, value: item.kind.rawValue)
                 Self.bindText(streamStmt, index: 4, value: item.name)
                 Self.bindText(streamStmt, index: 5, value: item.cleanTitle)
-                Self.bindText(streamStmt, index: 6, value: item.groupTitle)
-                Self.bindText(streamStmt, index: 7, value: item.cleanGroupTitle)
-                Self.bindText(streamStmt, index: 8, value: item.streamURL)
-                Self.bindOptionalText(streamStmt, index: 9, value: item.logoURL)
-                Self.bindOptionalText(streamStmt, index: 10, value: item.backdropURL)
-                Self.bindOptionalText(streamStmt, index: 11, value: item.tvgID)
-                Self.bindText(streamStmt, index: 12, value: item.quality.rawValue)
-                Self.bindText(streamStmt, index: 13, value: item.containerFormat.rawValue)
-                Self.bindOptionalInt(streamStmt, index: 14, value: item.year)
-                Self.bindOptionalDouble(streamStmt, index: 15, value: item.rating)
-                Self.bindOptionalText(streamStmt, index: 16, value: item.synopsis)
-                Self.bindOptionalText(streamStmt, index: 17, value: item.seriesKey)
-                Self.bindOptionalInt(streamStmt, index: 18, value: item.seasonNumber)
-                Self.bindOptionalInt(streamStmt, index: 19, value: item.episodeNumber)
-                Self.bindOptionalInt(streamStmt, index: 20, value: item.durationSeconds)
-                sqlite3_bind_int(streamStmt, 21, Int32(item.addedOrder))
+                Self.bindText(streamStmt, index: 6, value: Self.normalizeSearchTitle(item.cleanTitle))
+                Self.bindText(streamStmt, index: 7, value: item.groupTitle)
+                Self.bindText(streamStmt, index: 8, value: item.cleanGroupTitle)
+                Self.bindText(streamStmt, index: 9, value: item.streamURL)
+                Self.bindOptionalText(streamStmt, index: 10, value: item.logoURL)
+                Self.bindOptionalText(streamStmt, index: 11, value: item.backdropURL)
+                Self.bindOptionalText(streamStmt, index: 12, value: item.tvgID)
+                Self.bindText(streamStmt, index: 13, value: item.quality.rawValue)
+                Self.bindText(streamStmt, index: 14, value: item.containerFormat.rawValue)
+                Self.bindOptionalInt(streamStmt, index: 15, value: item.year)
+                Self.bindOptionalDouble(streamStmt, index: 16, value: item.rating)
+                Self.bindOptionalText(streamStmt, index: 17, value: item.synopsis)
+                Self.bindOptionalText(streamStmt, index: 18, value: item.seriesKey)
+                Self.bindOptionalInt(streamStmt, index: 19, value: item.seasonNumber)
+                Self.bindOptionalInt(streamStmt, index: 20, value: item.episodeNumber)
+                Self.bindOptionalInt(streamStmt, index: 21, value: item.durationSeconds)
+                sqlite3_bind_int(streamStmt, 22, Int32(item.addedOrder))
 
                 guard sqlite3_step(streamStmt) == SQLITE_DONE else {
                     throw CatalogStoreError.executionFailed(Self.lastError(handle))
@@ -358,8 +512,54 @@ public actor CatalogStore {
         return results
     }
 
+    public struct SeriesPlaceholderMetadata: Sendable {
+        public let year: Int?
+        public let rating: Double?
+        public let logoURL: String?
+        public let backdropURL: String?
+        public let synopsis: String?
+        public let addedOrder: Int
+    }
+
+    public func fetchSeriesPlaceholderMetadata(
+        sourceID: String,
+        seriesKey: String
+    ) throws -> SeriesPlaceholderMetadata? {
+        let handle = try requireHandle()
+        let sql = """
+        SELECT year, rating, logo_url, backdrop_url, synopsis, added_order
+        FROM streams
+        WHERE source_id = ? AND series_key = ? AND stream_url = ''
+        LIMIT 1;
+        """
+        let stmt = try Self.prepare(handle, sql: sql)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, index: 1, value: sourceID)
+        Self.bindText(stmt, index: 2, value: seriesKey)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+        return SeriesPlaceholderMetadata(
+            year: Self.columnOptionalInt(stmt, index: 0),
+            rating: Self.columnOptionalDouble(stmt, index: 1),
+            logoURL: Self.columnText(stmt, index: 2),
+            backdropURL: Self.columnText(stmt, index: 3),
+            synopsis: Self.columnText(stmt, index: 4),
+            addedOrder: Int(sqlite3_column_int(stmt, 5))
+        )
+    }
+
     public func deleteSeriesPlaceholder(sourceID: String, seriesKey: String) throws {
         try withTransaction { handle in
+            let deleteFTS = """
+            DELETE FROM streams_fts
+            WHERE stream_id IN (
+                SELECT id FROM streams WHERE source_id = ? AND series_key = ? AND stream_url = ''
+            );
+            """
+            try Self.executeStatement(handle, sql: deleteFTS) { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+                Self.bindText(stmt, index: 2, value: seriesKey)
+            }
+
             let deleteStreams = "DELETE FROM streams WHERE source_id = ? AND series_key = ? AND stream_url = '';"
             try Self.executeStatement(handle, sql: deleteStreams) { stmt in
                 Self.bindText(stmt, index: 1, value: sourceID)
@@ -736,7 +936,7 @@ public actor CatalogStore {
         let normalized = Array(
             Set(
                 titles
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                    .map { Self.normalizeSearchTitle($0) }
                     .filter { !$0.isEmpty }
             )
         )
@@ -757,7 +957,7 @@ public actor CatalogStore {
             let movieSQL = """
             SELECT \(Self.streamSelectColumns)
             FROM streams
-            WHERE source_id = ? AND kind = 'movie' AND LOWER(clean_title) IN (\(placeholders))
+            WHERE source_id = ? AND kind = 'movie' AND normalized_title IN (\(placeholders))
             ORDER BY added_order ASC;
             """
             let movieStmt = try Self.prepare(handle, sql: movieSQL)
@@ -783,7 +983,7 @@ public actor CatalogStore {
                 MAX(rating) AS rt,
                 MAX(synopsis) AS syn
             FROM streams
-            WHERE source_id = ? AND kind = 'series' AND series_key IS NOT NULL AND LOWER(clean_title) IN (\(placeholders))
+            WHERE source_id = ? AND kind = 'series' AND series_key IS NOT NULL AND normalized_title IN (\(placeholders))
             GROUP BY series_key
             ORDER BY MIN(added_order) ASC;
             """
@@ -823,27 +1023,31 @@ public actor CatalogStore {
 
     // MARK: - EPG Storage
 
-    public func replaceEPG(_ programsByChannel: [String: [EPGProgram]]) throws {
+    public func replaceEPG(_ programsByChannel: [String: [EPGProgram]], sourceID: String = "") throws {
         try withTransaction { handle in
-            try Self.executeRaw(handle, sql: "DELETE FROM epg_programs;")
+            try Self.executeStatement(handle, sql: "DELETE FROM epg_programs WHERE source_id = ?;") { stmt in
+                Self.bindText(stmt, index: 1, value: sourceID)
+            }
             let sql = """
             INSERT OR REPLACE INTO epg_programs (
-                id, channel_tvg_id, title, description_text, start_ts, end_ts
-            ) VALUES (?, ?, ?, ?, ?, ?);
+                id, source_id, channel_tvg_id, title, description_text, start_ts, end_ts
+            ) VALUES (?, ?, ?, ?, ?, ?, ?);
             """
             let stmt = try Self.prepare(handle, sql: sql)
             defer { sqlite3_finalize(stmt) }
 
             for (channelID, programs) in programsByChannel {
                 for p in programs {
+                    let rowID = sourceID.isEmpty ? p.id : "\(sourceID)|\(p.id)"
                     sqlite3_reset(stmt)
                     sqlite3_clear_bindings(stmt)
-                    Self.bindText(stmt, index: 1, value: p.id)
-                    Self.bindText(stmt, index: 2, value: channelID)
-                    Self.bindText(stmt, index: 3, value: p.title)
-                    Self.bindOptionalText(stmt, index: 4, value: p.descriptionText)
-                    sqlite3_bind_double(stmt, 5, p.startDate.timeIntervalSince1970)
-                    sqlite3_bind_double(stmt, 6, p.endDate.timeIntervalSince1970)
+                    Self.bindText(stmt, index: 1, value: rowID)
+                    Self.bindText(stmt, index: 2, value: sourceID)
+                    Self.bindText(stmt, index: 3, value: channelID)
+                    Self.bindText(stmt, index: 4, value: p.title)
+                    Self.bindOptionalText(stmt, index: 5, value: p.descriptionText)
+                    sqlite3_bind_double(stmt, 6, p.startDate.timeIntervalSince1970)
+                    sqlite3_bind_double(stmt, 7, p.endDate.timeIntervalSince1970)
                     guard sqlite3_step(stmt) == SQLITE_DONE else {
                         throw CatalogStoreError.executionFailed(Self.lastError(handle))
                     }
@@ -852,28 +1056,49 @@ public actor CatalogStore {
         }
     }
 
-    public func fetchEPG(forTvgIDs tvgIDs: [String], at date: Date = Date()) throws -> [String: ChannelEPGPair] {
+    public func fetchEPG(
+        forTvgIDs tvgIDs: [String],
+        sourceID: String? = nil,
+        at date: Date = Date()
+    ) throws -> [String: ChannelEPGPair] {
         let unique = Array(Set(tvgIDs.filter { !$0.isEmpty }))
         guard !unique.isEmpty else { return [:] }
         let handle = try requireHandle()
         let nowTS = date.timeIntervalSince1970
 
         var map: [String: ChannelEPGPair] = [:]
-        let sql = """
-        SELECT id, channel_tvg_id, title, description_text, start_ts, end_ts
-        FROM epg_programs
-        WHERE channel_tvg_id = ? AND end_ts > ?
-        ORDER BY start_ts ASC
-        LIMIT 2;
-        """
+        let sql: String
+        if let sourceID, !sourceID.isEmpty {
+            sql = """
+            SELECT id, channel_tvg_id, title, description_text, start_ts, end_ts
+            FROM epg_programs
+            WHERE (source_id = ? OR source_id = '') AND channel_tvg_id = ? AND end_ts > ?
+            ORDER BY start_ts ASC
+            LIMIT 2;
+            """
+        } else {
+            sql = """
+            SELECT id, channel_tvg_id, title, description_text, start_ts, end_ts
+            FROM epg_programs
+            WHERE channel_tvg_id = ? AND end_ts > ?
+            ORDER BY start_ts ASC
+            LIMIT 2;
+            """
+        }
         let stmt = try Self.prepare(handle, sql: sql)
         defer { sqlite3_finalize(stmt) }
 
         for tvgID in unique {
             sqlite3_reset(stmt)
             sqlite3_clear_bindings(stmt)
-            Self.bindText(stmt, index: 1, value: tvgID)
-            sqlite3_bind_double(stmt, 2, nowTS)
+            if let sourceID, !sourceID.isEmpty {
+                Self.bindText(stmt, index: 1, value: sourceID)
+                Self.bindText(stmt, index: 2, value: tvgID)
+                sqlite3_bind_double(stmt, 3, nowTS)
+            } else {
+                Self.bindText(stmt, index: 1, value: tvgID)
+                sqlite3_bind_double(stmt, 2, nowTS)
+            }
 
             var candidates: [EPGProgram] = []
             while sqlite3_step(stmt) == SQLITE_ROW {
@@ -896,6 +1121,7 @@ public actor CatalogStore {
 
     public func fetchEPGSchedule(
         forTvgIDs tvgIDs: [String],
+        sourceID: String? = nil,
         from startDate: Date,
         to endDate: Date
     ) throws -> [String: [EPGProgram]] {
@@ -906,21 +1132,38 @@ public actor CatalogStore {
         let endTS = endDate.timeIntervalSince1970
 
         var map: [String: [EPGProgram]] = [:]
-        let sql = """
-        SELECT id, channel_tvg_id, title, description_text, start_ts, end_ts
-        FROM epg_programs
-        WHERE channel_tvg_id = ? AND end_ts > ? AND start_ts < ?
-        ORDER BY start_ts ASC;
-        """
+        let sql: String
+        if let sourceID, !sourceID.isEmpty {
+            sql = """
+            SELECT id, channel_tvg_id, title, description_text, start_ts, end_ts
+            FROM epg_programs
+            WHERE (source_id = ? OR source_id = '') AND channel_tvg_id = ? AND end_ts > ? AND start_ts < ?
+            ORDER BY start_ts ASC;
+            """
+        } else {
+            sql = """
+            SELECT id, channel_tvg_id, title, description_text, start_ts, end_ts
+            FROM epg_programs
+            WHERE channel_tvg_id = ? AND end_ts > ? AND start_ts < ?
+            ORDER BY start_ts ASC;
+            """
+        }
         let stmt = try Self.prepare(handle, sql: sql)
         defer { sqlite3_finalize(stmt) }
 
         for tvgID in unique {
             sqlite3_reset(stmt)
             sqlite3_clear_bindings(stmt)
-            Self.bindText(stmt, index: 1, value: tvgID)
-            sqlite3_bind_double(stmt, 2, startTS)
-            sqlite3_bind_double(stmt, 3, endTS)
+            if let sourceID, !sourceID.isEmpty {
+                Self.bindText(stmt, index: 1, value: sourceID)
+                Self.bindText(stmt, index: 2, value: tvgID)
+                sqlite3_bind_double(stmt, 3, startTS)
+                sqlite3_bind_double(stmt, 4, endTS)
+            } else {
+                Self.bindText(stmt, index: 1, value: tvgID)
+                sqlite3_bind_double(stmt, 2, startTS)
+                sqlite3_bind_double(stmt, 3, endTS)
+            }
 
             var programs: [EPGProgram] = []
             while sqlite3_step(stmt) == SQLITE_ROW {
@@ -1046,6 +1289,7 @@ public actor CatalogStore {
             kind TEXT NOT NULL,
             name TEXT NOT NULL,
             clean_title TEXT NOT NULL,
+            normalized_title TEXT NOT NULL DEFAULT '',
             group_title TEXT NOT NULL,
             clean_group_title TEXT NOT NULL,
             stream_url TEXT NOT NULL,
@@ -1078,8 +1322,33 @@ public actor CatalogStore {
             name,
             tokenize = 'unicode61 remove_diacritics 2'
         );
+        CREATE TABLE IF NOT EXISTS streams_staging (
+            id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            clean_title TEXT NOT NULL,
+            normalized_title TEXT NOT NULL DEFAULT '',
+            group_title TEXT NOT NULL,
+            clean_group_title TEXT NOT NULL,
+            stream_url TEXT NOT NULL,
+            logo_url TEXT,
+            backdrop_url TEXT,
+            tvg_id TEXT,
+            quality TEXT NOT NULL,
+            container_format TEXT NOT NULL,
+            year INTEGER,
+            rating REAL,
+            synopsis TEXT,
+            series_key TEXT,
+            season_number INTEGER,
+            episode_number INTEGER,
+            duration_seconds INTEGER,
+            added_order INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS epg_programs (
             id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL DEFAULT '',
             channel_tvg_id TEXT NOT NULL,
             title TEXT NOT NULL,
             description_text TEXT,
@@ -1090,6 +1359,76 @@ public actor CatalogStore {
             ON epg_programs(channel_tvg_id, end_ts, start_ts);
         """
         try executeRaw(handle, sql: setupSQL)
+
+        let streamColumns = tableColumns(handle, tableName: "streams")
+        if !streamColumns.contains("normalized_title") {
+            try executeRaw(handle, sql: "ALTER TABLE streams ADD COLUMN normalized_title TEXT NOT NULL DEFAULT '';")
+        }
+        let stagingColumns = tableColumns(handle, tableName: "streams_staging")
+        if !stagingColumns.contains("normalized_title") {
+            try executeRaw(handle, sql: "ALTER TABLE streams_staging ADD COLUMN normalized_title TEXT NOT NULL DEFAULT '';")
+        }
+        let epgColumns = tableColumns(handle, tableName: "epg_programs")
+        if !epgColumns.contains("source_id") {
+            try executeRaw(handle, sql: "ALTER TABLE epg_programs ADD COLUMN source_id TEXT NOT NULL DEFAULT '';")
+        }
+
+        try executeRaw(handle, sql: """
+            CREATE INDEX IF NOT EXISTS idx_streams_norm_title
+                ON streams(source_id, kind, normalized_title);
+            CREATE INDEX IF NOT EXISTS idx_epg_source_channel
+                ON epg_programs(source_id, channel_tvg_id, end_ts, start_ts);
+            """)
+
+        try backfillNormalizedTitlesIfNeeded(handle)
+    }
+
+    private static func tableColumns(_ handle: OpaquePointer, tableName: String) -> Set<String> {
+        var cols = Set<String>()
+        guard let stmt = try? prepare(handle, sql: "PRAGMA table_info(\(tableName));") else { return cols }
+        defer { sqlite3_finalize(stmt) }
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let name = columnText(stmt, index: 1) {
+                cols.insert(name)
+            }
+        }
+        return cols
+    }
+
+    private static func backfillNormalizedTitlesIfNeeded(_ handle: OpaquePointer) throws {
+        let probeStmt = try prepare(handle, sql: "SELECT id, clean_title FROM streams WHERE normalized_title = '';")
+        defer { sqlite3_finalize(probeStmt) }
+        var updates: [(id: String, normalized: String)] = []
+        while sqlite3_step(probeStmt) == SQLITE_ROW {
+            guard let id = columnText(probeStmt, index: 0),
+                  let title = columnText(probeStmt, index: 1) else { continue }
+            updates.append((id, normalizeSearchTitle(title)))
+        }
+        guard !updates.isEmpty else { return }
+
+        try executeRaw(handle, sql: "BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let updateStmt = try prepare(handle, sql: "UPDATE streams SET normalized_title = ? WHERE id = ?;")
+            defer { sqlite3_finalize(updateStmt) }
+            for row in updates {
+                sqlite3_reset(updateStmt)
+                sqlite3_clear_bindings(updateStmt)
+                bindText(updateStmt, index: 1, value: row.normalized)
+                bindText(updateStmt, index: 2, value: row.id)
+                guard sqlite3_step(updateStmt) == SQLITE_DONE else {
+                    throw CatalogStoreError.executionFailed(lastError(handle))
+                }
+            }
+            try executeRaw(handle, sql: "COMMIT;")
+        } catch {
+            try? executeRaw(handle, sql: "ROLLBACK;")
+            throw error
+        }
+    }
+
+    public nonisolated static func normalizeSearchTitle(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "tr_TR"))
     }
 
     private static func executeRaw(_ handle: OpaquePointer, sql: String) throws {
@@ -1162,6 +1501,44 @@ public actor CatalogStore {
     private static func columnOptionalDouble(_ stmt: OpaquePointer?, index: Int32) -> Double? {
         guard sqlite3_column_type(stmt, index) != SQLITE_NULL else { return nil }
         return sqlite3_column_double(stmt, index)
+    }
+
+    private static func insertStreamRows(
+        _ items: [StreamItem],
+        into streamStmt: OpaquePointer?,
+        handle: OpaquePointer
+    ) throws {
+        for item in items {
+            sqlite3_reset(streamStmt)
+            sqlite3_clear_bindings(streamStmt)
+
+            bindText(streamStmt, index: 1, value: item.id)
+            bindText(streamStmt, index: 2, value: item.sourceID)
+            bindText(streamStmt, index: 3, value: item.kind.rawValue)
+            bindText(streamStmt, index: 4, value: item.name)
+            bindText(streamStmt, index: 5, value: item.cleanTitle)
+            bindText(streamStmt, index: 6, value: normalizeSearchTitle(item.cleanTitle))
+            bindText(streamStmt, index: 7, value: item.groupTitle)
+            bindText(streamStmt, index: 8, value: item.cleanGroupTitle)
+            bindText(streamStmt, index: 9, value: item.streamURL)
+            bindOptionalText(streamStmt, index: 10, value: item.logoURL)
+            bindOptionalText(streamStmt, index: 11, value: item.backdropURL)
+            bindOptionalText(streamStmt, index: 12, value: item.tvgID)
+            bindText(streamStmt, index: 13, value: item.quality.rawValue)
+            bindText(streamStmt, index: 14, value: item.containerFormat.rawValue)
+            bindOptionalInt(streamStmt, index: 15, value: item.year)
+            bindOptionalDouble(streamStmt, index: 16, value: item.rating)
+            bindOptionalText(streamStmt, index: 17, value: item.synopsis)
+            bindOptionalText(streamStmt, index: 18, value: item.seriesKey)
+            bindOptionalInt(streamStmt, index: 19, value: item.seasonNumber)
+            bindOptionalInt(streamStmt, index: 20, value: item.episodeNumber)
+            bindOptionalInt(streamStmt, index: 21, value: item.durationSeconds)
+            sqlite3_bind_int(streamStmt, 22, Int32(item.addedOrder))
+
+            guard sqlite3_step(streamStmt) == SQLITE_DONE else {
+                throw CatalogStoreError.executionFailed(lastError(handle))
+            }
+        }
     }
 
     private static func lastError(_ handle: OpaquePointer) -> String {
