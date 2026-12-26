@@ -1,0 +1,69 @@
+workflows:
+  prismtv-unsigned-ipa:
+    name: PrismTV Unsigned iOS IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: 16.4
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/.spm-cache
+    scripts:
+      - name: Run SwiftPM Core Tests
+        script: |
+          swift test
+      - name: Install XcodeGen and Generate Xcode Project
+        script: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -sSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+            rm -rf /tmp/xcodegen-dist
+            unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+            XCG_BIN=$(find /tmp/xcodegen-dist -name xcodegen -type f | head -n 1)
+            chmod +x "$XCG_BIN"
+            "$XCG_BIN" --version
+            "$XCG_BIN" generate
+          else
+            xcodegen --version
+            xcodegen generate
+          fi
+      - name: Build Release Device App (No Signing)
+        script: |
+          xcodebuild \
+            -project PrismTV.xcodeproj \
+            -scheme PrismTV \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -clonedSourcePackagesDirPath .spm-cache \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Verify Packaged Info.plist (ATS, LaunchScreen, Permissions)
+        script: |
+          PLIST="build/Build/Products/Release-iphoneos/PrismTV.app/Info.plist"
+          plutil -p "$PLIST"
+          OUTPUT=$(plutil -p "$PLIST")
+          for KEY in \
+            '"NSAllowsArbitraryLoads" => 1' \
+            '"UILaunchScreen" =>' \
+            '"NSFaceIDUsageDescription" =>' \
+            '"UIFileSharingEnabled" => 1' \
+            '"NSLocalNetworkUsageDescription" =>' \
+            '"UIBackgroundModes" =>' \
+            '0 => "audio"'; do
+            echo "$OUTPUT" | grep -F -- "$KEY" >/dev/null || {
+              echo "MISSING REQUIRED INFO.PLIST ENTRY: $KEY"
+              exit 1
+            }
+          done
+          echo "ALL_REQUIRED_INFOPLIST_KEYS_VERIFIED"
+      - name: Package Unsigned IPA
+        script: |
+          rm -rf Payload PrismTV-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PrismTV.app Payload/PrismTV.app
+          zip -r -y PrismTV-unsigned.ipa Payload
+    artifacts:
+      - PrismTV-unsigned.ipa
