@@ -151,10 +151,10 @@ public final class PlaylistRepository {
                 ImportProgress(
                     phase: "EPG rehberi yükleniyor...",
                     parsedItems: stats.liveCount + stats.movieCount + stats.episodeCount,
+                    fractionCompleted: nil,
                     liveCount: stats.liveCount,
                     movieCount: stats.movieCount,
-                    seriesCount: stats.seriesCount,
-                    fractionCompleted: nil
+                    seriesCount: stats.seriesCount
                 )
             )
             try? await syncEPG(fromURLString: epgURLString, sourceID: source.id)
