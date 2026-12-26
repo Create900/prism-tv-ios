@@ -67,7 +67,7 @@ public struct VideoSurfaceView: UIViewRepresentable {
 }
 
 public final class PlayerLayerContainerView: UIView {
-    public var onBoundsSizeChange: ((CGSize) -> Void)?
+    public var onBoundsSizeChange: (@MainActor (CGSize) -> Void)?
     private var lastBoundsSize: CGSize = .zero
 
     public let vlcSurfaceView: UIView = {
