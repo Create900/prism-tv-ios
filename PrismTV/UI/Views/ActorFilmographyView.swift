@@ -212,7 +212,7 @@ public struct ActorFilmographyView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let credits = await TMDBService().fetchPersonCredits(personID: actor.id)
+        let credits = await TMDBService.shared.fetchPersonCredits(personID: actor.id)
         totalCreditCount = credits.count
 
         var queryTitles: [String] = []

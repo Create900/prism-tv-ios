@@ -26,6 +26,7 @@ public final class NetworkMonitor {
     public private(set) var isConnected: Bool = true
     public private(set) var isExpensive: Bool = false
     public private(set) var interfaceType: NetworkInterfaceType = .other
+    public private(set) var hasReceivedInitialPath: Bool = false
 
     private let monitor: NWPathMonitor
     private let monitorQueue = DispatchQueue(label: "com.prismtv.networkmonitor", qos: .utility)
@@ -78,11 +79,13 @@ public final class NetworkMonitor {
         interfaceType newInterface: NetworkInterfaceType
     ) {
         let previous = isConnected
+        let isInitialUpdate = !hasReceivedInitialPath
+        hasReceivedInitialPath = true
         isConnected = newConnected
         isExpensive = newExpensive
         interfaceType = newInterface
 
-        if previous != newConnected {
+        if isInitialUpdate || previous != newConnected {
             for handler in connectivityObservers.values {
                 handler(newConnected)
             }

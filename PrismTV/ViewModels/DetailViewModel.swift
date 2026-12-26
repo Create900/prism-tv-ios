@@ -10,7 +10,7 @@ public extension Notification.Name {
 public final class DetailViewModel {
     private let repository: PlaylistRepository
     private let downloadManager: OfflineDownloadManager
-    private let tmdbService = TMDBService()
+    private let tmdbService = TMDBService.shared
     nonisolated(unsafe) private var observerID: UUID?
 
     // Movie State
@@ -222,12 +222,15 @@ public final class DetailViewModel {
     }
 
     public func refreshDownloadStates() {
+        let allRecords = downloadManager.fetchAllRecords()
+        let recordsByID = Dictionary(allRecords.map { ($0.streamID, $0) }, uniquingKeysWith: { first, _ in first })
         if let movie {
-            downloadRecord = downloadManager.fetchRecord(streamID: movie.id)
+            downloadRecord = recordsByID[movie.id]
         }
         var map: [String: OfflineDownloadRecord] = [:]
+        map.reserveCapacity(allEpisodes.count)
         for ep in allEpisodes {
-            if let rec = downloadManager.fetchRecord(streamID: ep.id) {
+            if let rec = recordsByID[ep.id] {
                 map[ep.id] = rec
             }
         }

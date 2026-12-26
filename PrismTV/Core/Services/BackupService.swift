@@ -30,6 +30,7 @@ public struct BackupPlaylistSourceDTO: Codable, Sendable, Equatable {
     public let liveCount: Int
     public let movieCount: Int
     public let seriesCount: Int
+    public let xtreamLiveFormatRaw: String?
     public let createdAt: Date
 
     public init(
@@ -45,6 +46,7 @@ public struct BackupPlaylistSourceDTO: Codable, Sendable, Equatable {
         liveCount: Int = 0,
         movieCount: Int = 0,
         seriesCount: Int = 0,
+        xtreamLiveFormatRaw: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -59,6 +61,7 @@ public struct BackupPlaylistSourceDTO: Codable, Sendable, Equatable {
         self.liveCount = liveCount
         self.movieCount = movieCount
         self.seriesCount = seriesCount
+        self.xtreamLiveFormatRaw = xtreamLiveFormatRaw
         self.createdAt = createdAt
     }
 }
@@ -94,19 +97,28 @@ public struct PrismBackupPayload: Codable, Sendable, Equatable {
     public let sources: [BackupPlaylistSourceDTO]
     public let favorites: [BackupFavoriteDTO]
     public let watchProgress: [BackupWatchProgressDTO]
+    public let hiddenCategories: [String]?
+    public let userAgentPresetRaw: String?
+    public let customUserAgent: String?
 
     public init(
         schemaVersion: Int = currentSchemaVersion,
         exportedAt: Date = Date(),
         sources: [BackupPlaylistSourceDTO],
         favorites: [BackupFavoriteDTO],
-        watchProgress: [BackupWatchProgressDTO]
+        watchProgress: [BackupWatchProgressDTO],
+        hiddenCategories: [String]? = nil,
+        userAgentPresetRaw: String? = nil,
+        customUserAgent: String? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.exportedAt = exportedAt
         self.sources = sources
         self.favorites = favorites
         self.watchProgress = watchProgress
+        self.hiddenCategories = hiddenCategories
+        self.userAgentPresetRaw = userAgentPresetRaw
+        self.customUserAgent = customUserAgent
     }
 }
 
@@ -114,11 +126,18 @@ public struct BackupImportSummary: Equatable, Sendable {
     public let sourcesRestored: Int
     public let favoritesRestored: Int
     public let watchProgressRestored: Int
+    public let redactedSourcesCount: Int
 
-    public init(sourcesRestored: Int, favoritesRestored: Int, watchProgressRestored: Int) {
+    public init(
+        sourcesRestored: Int,
+        favoritesRestored: Int,
+        watchProgressRestored: Int,
+        redactedSourcesCount: Int = 0
+    ) {
         self.sourcesRestored = sourcesRestored
         self.favoritesRestored = favoritesRestored
         self.watchProgressRestored = watchProgressRestored
+        self.redactedSourcesCount = redactedSourcesCount
     }
 }
 
@@ -214,6 +233,7 @@ public final class BackupService {
                 liveCount: src.liveCount,
                 movieCount: src.movieCount,
                 seriesCount: src.seriesCount,
+                xtreamLiveFormatRaw: src.xtreamLiveFormatRaw,
                 createdAt: src.createdAt
             )
         }
@@ -245,12 +265,16 @@ public final class BackupService {
             )
         }
 
+        let storedHiddenCategories = UserDefaults.standard.stringArray(forKey: "prism_hidden_categories")
         let payload = PrismBackupPayload(
             schemaVersion: PrismBackupPayload.currentSchemaVersion,
             exportedAt: Date(),
             sources: sourceDTOs,
             favorites: favoriteDTOs,
-            watchProgress: progressDTOs
+            watchProgress: progressDTOs,
+            hiddenCategories: storedHiddenCategories,
+            userAgentPresetRaw: UserDefaults.standard.string(forKey: NetworkConfig.presetDefaultsKey),
+            customUserAgent: UserDefaults.standard.string(forKey: NetworkConfig.userAgentDefaultsKey)
         )
 
         let encoder = JSONEncoder()
@@ -276,9 +300,15 @@ public final class BackupService {
         }
 
         let existingSources = (try? modelContext.fetch(FetchDescriptor<PlaylistSource>())) ?? []
+        if payload.sources.contains(where: \.isActive) {
+            for existing in existingSources {
+                existing.isActive = false
+            }
+        }
         var sourcesByID = Dictionary(existingSources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var sourcesRestored = 0
+        var redactedSourcesCount = 0
         for dto in payload.sources {
             if let existing = sourcesByID[dto.id] {
                 existing.name = dto.name
@@ -293,8 +323,14 @@ public final class BackupService {
                    Self.redactSensitiveURLString(existing.epgURLString) != dto.epgURLString {
                     existing.epgURLString = dto.epgURLString
                 }
+                if let fmt = dto.xtreamLiveFormatRaw {
+                    existing.xtreamLiveFormatRaw = fmt
+                }
                 existing.isActive = dto.isActive
             } else {
+                if dto.m3uURLString?.contains("REDACTED") == true || dto.epgURLString?.contains("REDACTED") == true {
+                    redactedSourcesCount += 1
+                }
                 let record = PlaylistSource(
                     id: dto.id,
                     name: dto.name,
@@ -308,6 +344,7 @@ public final class BackupService {
                     liveCount: dto.liveCount,
                     movieCount: dto.movieCount,
                     seriesCount: dto.seriesCount,
+                    xtreamLiveFormatRaw: dto.xtreamLiveFormatRaw,
                     createdAt: dto.createdAt
                 )
                 modelContext.insert(record)
@@ -372,12 +409,22 @@ public final class BackupService {
         if let first = finalSources.first, !finalSources.contains(where: \.isActive) {
             first.isActive = true
         }
+        if let hidden = payload.hiddenCategories {
+            UserDefaults.standard.set(hidden, forKey: "prism_hidden_categories")
+        }
+        if let presetRaw = payload.userAgentPresetRaw,
+           let preset = UserAgentPreset(rawValue: presetRaw) {
+            NetworkConfig.setPreset(preset, customValue: payload.customUserAgent)
+        } else if let customUA = payload.customUserAgent, !customUA.isEmpty {
+            NetworkConfig.setCustomUserAgent(customUA)
+        }
 
         try modelContext.save()
         return BackupImportSummary(
             sourcesRestored: sourcesRestored,
             favoritesRestored: favoritesRestored,
-            watchProgressRestored: progressRestored
+            watchProgressRestored: progressRestored,
+            redactedSourcesCount: redactedSourcesCount
         )
     }
 }

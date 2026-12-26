@@ -1552,6 +1552,9 @@ public actor CatalogStore {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard !tokens.isEmpty else { return nil }
-        return tokens.map { "\($0)*" }.joined(separator: " AND ")
+        return tokens.map { token in
+            let escaped = token.replacingOccurrences(of: "\"", with: "\"\"")
+            return "\"\(escaped)\"*"
+        }.joined(separator: " AND ")
     }
 }

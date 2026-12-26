@@ -44,6 +44,9 @@ public struct VideoSurfaceView: UIViewRepresentable {
                     ksSurfaceView: container.ksSurfaceView
                 )
             }
+            container.onBoundsSizeChange = { [weak hybrid] _ in
+                hybrid?.reapplyAspectMode()
+            }
             hybrid.attach(
                 playerLayer: container.playerLayer,
                 vlcSurfaceView: container.vlcSurfaceView,
@@ -64,6 +67,9 @@ public struct VideoSurfaceView: UIViewRepresentable {
 }
 
 public final class PlayerLayerContainerView: UIView {
+    public var onBoundsSizeChange: ((CGSize) -> Void)?
+    private var lastBoundsSize: CGSize = .zero
+
     public let vlcSurfaceView: UIView = {
         let view = UIView()
         view.backgroundColor = .clear
@@ -97,6 +103,10 @@ public final class PlayerLayerContainerView: UIView {
         vlcSurfaceView.bounds = bounds
         vlcSurfaceView.center = CGPoint(x: bounds.midX, y: bounds.midY)
         ksSurfaceView.frame = bounds
+        if bounds.size != lastBoundsSize {
+            lastBoundsSize = bounds.size
+            onBoundsSizeChange?(bounds.size)
+        }
     }
 
     public override static var layerClass: AnyClass {

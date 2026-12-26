@@ -296,6 +296,10 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
         activeEngine.setAspectMode(mode)
     }
 
+    public func reapplyAspectMode() {
+        activeEngine.setAspectMode(desiredAspectMode)
+    }
+
     public func selectAudioTrack(id: String) {
         activeEngine.selectAudioTrack(id: id)
     }

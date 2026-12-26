@@ -388,11 +388,24 @@ public struct ImportProgress: Equatable, Sendable {
     public let phase: String
     public let parsedItems: Int
     public let fractionCompleted: Double?
+    public let liveCount: Int
+    public let movieCount: Int
+    public let seriesCount: Int
 
-    public init(phase: String, parsedItems: Int, fractionCompleted: Double? = nil) {
+    public init(
+        phase: String,
+        parsedItems: Int,
+        fractionCompleted: Double? = nil,
+        liveCount: Int = 0,
+        movieCount: Int = 0,
+        seriesCount: Int = 0
+    ) {
         self.phase = phase
         self.parsedItems = parsedItems
         self.fractionCompleted = fractionCompleted
+        self.liveCount = liveCount
+        self.movieCount = movieCount
+        self.seriesCount = seriesCount
     }
 }
 

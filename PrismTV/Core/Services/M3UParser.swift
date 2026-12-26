@@ -40,8 +40,24 @@ public actor M3UParser {
 
         let effectiveBatchSize = max(1, batchSize)
 
-        for rawSubstring in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+        var lineStart = text.startIndex
+        while lineStart < text.endIndex {
             try Task.checkCancellation()
+            let lineEnd: String.Index
+            var nextStart: String.Index
+            if let nlIdx = text[lineStart...].firstIndex(where: \.isNewline) {
+                lineEnd = nlIdx
+                nextStart = text.index(after: nlIdx)
+                while nextStart < text.endIndex && text[nextStart].isNewline {
+                    nextStart = text.index(after: nextStart)
+                }
+            } else {
+                lineEnd = text.endIndex
+                nextStart = text.endIndex
+            }
+            let rawSubstring = text[lineStart..<lineEnd]
+            lineStart = nextStart
+
             let line = rawSubstring.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { continue }
 
@@ -290,7 +306,7 @@ public actor M3UParser {
         let resolvedContainer = container ?? StreamContainerFormat.detect(from: streamURL)
         let detectedEpisode = episodeMatch ?? extractSeasonEpisode(from: streamURL)
 
-        if lowerURL.contains("/series/") || detectedEpisode != nil {
+        if lowerURL.contains("/series/") {
             return .series
         }
         if lowerURL.contains("/movie/") {
@@ -298,6 +314,9 @@ public actor M3UParser {
         }
         if lowerURL.contains("/live/") {
             return .live
+        }
+        if detectedEpisode != nil {
+            return .series
         }
 
         if containsWord(in: lowerGroup, candidates: ["dizi", "diziler", "series", "anime", "netflix dizileri"]) {
@@ -412,7 +431,8 @@ public actor M3UParser {
             withTemplate: ""
         )
 
-        if value.hasPrefix("TR:") || value.hasPrefix("TR ") {
+        let lowerPrefix = value.lowercased()
+        if lowerPrefix.hasPrefix("tr:") || lowerPrefix.hasPrefix("tr ") {
             value = String(value.dropFirst(3))
         }
 

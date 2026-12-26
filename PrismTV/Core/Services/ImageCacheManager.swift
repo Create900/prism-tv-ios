@@ -20,6 +20,7 @@ public final class ImageCacheManager {
     private let diskDirectory: URL
     private let session: URLSession
     private let ioQueue = DispatchQueue(label: "com.prismtv.imagecache.io", qos: .utility)
+    private var diskWriteCount: Int = 0
 
     public init(session: URLSession? = nil) {
         memoryCache.countLimit = 400
@@ -77,23 +78,29 @@ public final class ImageCacheManager {
         }
     }
 
-    public func diskCacheSizeBytes() -> Int64 {
+    public func diskCacheSizeBytes() async -> Int64 {
         let dir = diskDirectory
-        return ioQueue.sync {
-            Self.calculateDirectoryBytes(at: dir)
+        return await withCheckedContinuation { continuation in
+            ioQueue.async {
+                let bytes = Self.calculateDirectoryBytes(at: dir)
+                continuation.resume(returning: bytes)
+            }
         }
     }
 
-    public func clearCache() {
+    public func clearCache() async {
         memoryCache.removeAllObjects()
         let dir = diskDirectory
-        ioQueue.sync {
-            try? FileManager.default.removeItem(at: dir)
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            var mutableDir = dir
-            try? mutableDir.setResourceValues(values)
+        await withCheckedContinuation { continuation in
+            ioQueue.async {
+                try? FileManager.default.removeItem(at: dir)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                var mutableDir = dir
+                try? mutableDir.setResourceValues(values)
+                continuation.resume()
+            }
         }
     }
 
@@ -121,12 +128,16 @@ public final class ImageCacheManager {
     }
 
     private func writeImageDataToDisk(_ data: Data, at fileURL: URL) {
+        diskWriteCount += 1
+        let shouldTrim = (diskWriteCount % 30 == 0)
         let dir = diskDirectory
         let limitBytes = Self.maxDiskBytes
         ioQueue.async {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try? data.write(to: fileURL, options: .atomic)
-            Self.trimDirectoryIfNeeded(at: dir, limitBytes: limitBytes)
+            if shouldTrim {
+                Self.trimDirectoryIfNeeded(at: dir, limitBytes: limitBytes)
+            }
         }
     }
 

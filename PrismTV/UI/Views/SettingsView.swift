@@ -165,12 +165,22 @@ public struct SettingsView: View {
                     let summary = try backupService.importBackup(from: data)
                     playlistVM.reloadSources()
                     onSourceUpdated()
-                    statusAlertMessage = "\(summary.sourcesRestored) kaynak, \(summary.favoritesRestored) favori ve \(summary.watchProgressRestored) izleme kaydı geri yüklendi."
+                    var msg = "\(summary.sourcesRestored) kaynak, \(summary.favoritesRestored) favori ve \(summary.watchProgressRestored) izleme kaydı geri yüklendi."
+                    if summary.redactedSourcesCount > 0 {
+                        msg += "\n\nUyarı: \(summary.redactedSourcesCount) yeni kaynakta güvenlik gereği gizlenmiş (REDACTED) URL bulunuyor. Oynatma için Ayarlar > Kaynağı Düzenle üzerinden gerçek bağlantıyı girin."
+                    }
+                    statusAlertMessage = msg
                 } catch {
                     statusAlertMessage = error.localizedDescription
                 }
             case .failure(let error):
                 statusAlertMessage = error.localizedDescription
+            }
+        }
+        .onChange(of: playlistVM.errorMessage) { _, newError in
+            if let newError, !newError.isEmpty {
+                statusAlertMessage = newError
+                playlistVM.errorMessage = nil
             }
         }
         .alert("Bilgi", isPresented: Binding(
@@ -576,7 +586,11 @@ public struct SettingsView: View {
             }
         }
         .onChange(of: epgTimeShiftHours) { _, _ in
-            playlistVM.refreshEPGForActiveSource()
+            playlistVM.refreshEPGForActiveSource {
+                Task {
+                    await channelListVM?.refreshLiveEPG()
+                }
+            }
         }
     }
 
@@ -805,9 +819,12 @@ public struct SettingsView: View {
                     .foregroundStyle(PrismColors.textPrimary)
                 Spacer()
                 Button("Temizle") {
-                    ImageCacheManager.shared.clearCache()
-                    TMDBService.clearDiskCache()
-                    mediaCacheBytes = ImageCacheManager.shared.diskCacheSizeBytes() + TMDBService.diskCacheSizeBytes()
+                    Task {
+                        await ImageCacheManager.shared.clearCache()
+                        await TMDBService.shared.clearAllCache()
+                        let diskBytes = await ImageCacheManager.shared.diskCacheSizeBytes()
+                        mediaCacheBytes = diskBytes + TMDBService.diskCacheSizeBytes()
+                    }
                 }
                 .font(PrismTypography.labelSmall)
                 .foregroundStyle(PrismColors.primaryAccent)
@@ -902,8 +919,11 @@ public struct SettingsView: View {
             let stored = KeychainHelper.loadSecret(account: TMDBService.apiKeyAccount) ?? ""
             tmdbKeyInput = stored
             tmdbSavedBadge = !stored.isEmpty
-            mediaCacheBytes = ImageCacheManager.shared.diskCacheSizeBytes() + TMDBService.diskCacheSizeBytes()
             lastAutoBackupDate = BackupService.lastAutoBackupDate
+            Task {
+                let diskBytes = await ImageCacheManager.shared.diskCacheSizeBytes()
+                mediaCacheBytes = diskBytes + TMDBService.diskCacheSizeBytes()
+            }
         }
         .confirmationDialog("Tüm İndirmeleri Temizle", isPresented: $isClearDownloadsConfirmOpen) {
             Button("Tümünü Sil", role: .destructive) {
@@ -1131,8 +1151,10 @@ private struct EditSourceSheet: View {
                     }
                 }
 
-                Section {
-                    Toggle("Kaydettikten Sonra Kataloğu Yenile", isOn: $refreshCatalogAfterSave)
+                if source.sourceType == .xtreamCodes || (source.m3uURLString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) {
+                    Section {
+                        Toggle("Kaydettikten Sonra Kataloğu Yenile", isOn: $refreshCatalogAfterSave)
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -1146,16 +1168,18 @@ private struct EditSourceSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Kaydet") {
+                        let hasRemoteURL = source.sourceType == .xtreamCodes
+                            || (source.m3uURLString?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
                         playlistVM.updateSource(
                             source,
                             name: name,
-                            m3uURLString: source.sourceType == .m3uURL ? m3uURL : nil,
+                            m3uURLString: (source.sourceType == .m3uURL && hasRemoteURL) ? m3uURL : nil,
                             xtreamHost: source.sourceType == .xtreamCodes ? host : nil,
                             xtreamUsername: source.sourceType == .xtreamCodes ? username : nil,
                             xtreamPassword: source.sourceType == .xtreamCodes ? password : nil,
                             epgURLString: epgURL,
                             liveFormat: source.sourceType == .xtreamCodes ? liveFormat : nil,
-                            refreshCatalog: refreshCatalogAfterSave,
+                            refreshCatalog: hasRemoteURL && refreshCatalogAfterSave,
                             onSuccess: onSaved
                         )
                         dismiss()

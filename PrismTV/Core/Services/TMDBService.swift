@@ -68,6 +68,7 @@ public struct TMDBEnrichment: Hashable, Codable, Sendable {
 }
 
 public actor TMDBService {
+    public static let shared = TMDBService()
     public static let apiKeyAccount = "tmdb_api_key"
     private static let positiveTTL: TimeInterval = 86_400
     private static let negativeTTL: TimeInterval = 3_600

@@ -35,8 +35,9 @@ public actor EPGParser {
             let chunkSize = 65_536
             var outBuffer = [UInt8](repeating: 0, count: chunkSize)
             var status: Int32 = Z_OK
+            var completedMembers = 0
 
-            repeat {
+            while true {
                 let bytesProduced = outBuffer.withUnsafeMutableBufferPointer { outPtr -> Int in
                     stream.next_out = outPtr.baseAddress
                     stream.avail_out = uInt(chunkSize)
@@ -46,9 +47,22 @@ public actor EPGParser {
                 if bytesProduced > 0 {
                     decompressed.append(outBuffer, count: bytesProduced)
                 }
-            } while status == Z_OK
+                if status == Z_STREAM_END {
+                    completedMembers += 1
+                    if stream.avail_in > 0 {
+                        if inflateReset(&stream) != Z_OK {
+                            break
+                        }
+                        continue
+                    }
+                    break
+                }
+                if status != Z_OK {
+                    break
+                }
+            }
 
-            return (status == Z_STREAM_END) ? decompressed : data
+            return (completedMembers > 0 && !decompressed.isEmpty) ? decompressed : data
         }
     }
 
@@ -59,7 +73,7 @@ public actor EPGParser {
         let parser = XMLParser(data: xmlData)
         parser.delegate = delegate
         parser.parse()
-        return delegate.programsByChannel
+        return delegate.finalizePrograms()
     }
 
     public static func currentAndNext(
@@ -78,7 +92,15 @@ public actor EPGParser {
 }
 
 private final class XMLTVParserDelegate: NSObject, XMLParserDelegate {
-    var programsByChannel: [String: [EPGProgram]] = [:]
+    private struct RawProgramme {
+        let channel: String
+        let title: String
+        let descriptionText: String?
+        let start: Date
+        let stop: Date?
+    }
+
+    private var rawByChannel: [String: [RawProgramme]] = [:]
 
     private let timeShiftSeconds: TimeInterval
     private var currentElement = ""
@@ -88,25 +110,25 @@ private final class XMLTVParserDelegate: NSObject, XMLParserDelegate {
     private var titleBuffer = ""
     private var descBuffer = ""
 
-    init(timeShiftSeconds: TimeInterval = 0) {
-        self.timeShiftSeconds = timeShiftSeconds
-        super.init()
-    }
-
-    private static let xmltvFormatterWithOffset: DateFormatter = {
+    private let xmltvFormatterWithOffset: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyyMMddHHmmss Z"
         return f
     }()
 
-    private static let xmltvFormatterUTC: DateFormatter = {
+    private let xmltvFormatterUTC: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(secondsFromGMT: 0)
         f.dateFormat = "yyyyMMddHHmmss"
         return f
     }()
+
+    init(timeShiftSeconds: TimeInterval = 0) {
+        self.timeShiftSeconds = timeShiftSeconds
+        super.init()
+    }
 
     func parser(
         _ parser: XMLParser,
@@ -118,8 +140,8 @@ private final class XMLTVParserDelegate: NSObject, XMLParserDelegate {
         currentElement = elementName.lowercased()
         if currentElement == "programme" {
             activeChannel = attributeDict["channel"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            activeStart = attributeDict["start"].flatMap(Self.parseXMLTVDate)?.addingTimeInterval(timeShiftSeconds)
-            activeEnd = attributeDict["stop"].flatMap(Self.parseXMLTVDate)?.addingTimeInterval(timeShiftSeconds)
+            activeStart = attributeDict["start"].flatMap(parseXMLTVDate)?.addingTimeInterval(timeShiftSeconds)
+            activeEnd = attributeDict["stop"].flatMap(parseXMLTVDate)?.addingTimeInterval(timeShiftSeconds)
             titleBuffer = ""
             descBuffer = ""
         }
@@ -146,21 +168,20 @@ private final class XMLTVParserDelegate: NSObject, XMLParserDelegate {
         if closing == "programme",
            let channel = activeChannel,
            !channel.isEmpty,
-           let start = activeStart,
-           let stop = activeEnd {
+           let start = activeStart {
             let cleanTitle = titleBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
             if !cleanTitle.isEmpty {
                 let cleanDesc = descBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                let id = "\(channel)_\(Int(start.timeIntervalSince1970))"
-                let program = EPGProgram(
-                    id: id,
-                    channelTvgID: channel,
-                    title: cleanTitle,
-                    descriptionText: cleanDesc.isEmpty ? nil : cleanDesc,
-                    startDate: start,
-                    endDate: stop
+                let resolvedStop = activeEnd.flatMap { $0 > start ? $0 : nil }
+                rawByChannel[channel, default: []].append(
+                    RawProgramme(
+                        channel: channel,
+                        title: cleanTitle,
+                        descriptionText: cleanDesc.isEmpty ? nil : cleanDesc,
+                        start: start,
+                        stop: resolvedStop
+                    )
                 )
-                programsByChannel[channel, default: []].append(program)
             }
             activeChannel = nil
             activeStart = nil
@@ -169,7 +190,41 @@ private final class XMLTVParserDelegate: NSObject, XMLParserDelegate {
         currentElement = ""
     }
 
-    private static func parseXMLTVDate(_ raw: String) -> Date? {
+    func finalizePrograms() -> [String: [EPGProgram]] {
+        var result: [String: [EPGProgram]] = [:]
+        for (channel, entries) in rawByChannel {
+            let sorted = entries.sorted { $0.start < $1.start }
+            var resolved: [EPGProgram] = []
+            resolved.reserveCapacity(sorted.count)
+            for idx in sorted.indices {
+                let item = sorted[idx]
+                let fallbackStop: Date
+                if idx + 1 < sorted.count, sorted[idx + 1].start > item.start {
+                    fallbackStop = sorted[idx + 1].start
+                } else {
+                    fallbackStop = item.start.addingTimeInterval(3_600)
+                }
+                let stopDate = item.stop ?? fallbackStop
+                let id = "\(channel)_\(Int(item.start.timeIntervalSince1970))"
+                resolved.append(
+                    EPGProgram(
+                        id: id,
+                        channelTvgID: channel,
+                        title: item.title,
+                        descriptionText: item.descriptionText,
+                        startDate: item.start,
+                        endDate: stopDate
+                    )
+                )
+            }
+            if !resolved.isEmpty {
+                result[channel] = resolved
+            }
+        }
+        return result
+    }
+
+    private func parseXMLTVDate(_ raw: String) -> Date? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let dated = xmltvFormatterWithOffset.date(from: trimmed) {
             return dated

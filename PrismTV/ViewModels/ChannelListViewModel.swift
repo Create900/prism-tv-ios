@@ -529,6 +529,10 @@ public final class ChannelListViewModel {
         UserDefaults.standard.removeObject(forKey: Self.recentSearchesDefaultsKey)
     }
 
+    public func refreshLiveEPG() async {
+        await refreshEPG(for: liveChannels + recentLiveChannels)
+    }
+
     private func refreshEPG(for channels: [StreamItem]) async {
         let tvgIDs = channels.compactMap(\.tvgID)
         guard !tvgIDs.isEmpty else { return }

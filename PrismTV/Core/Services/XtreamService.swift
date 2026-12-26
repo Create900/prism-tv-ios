@@ -168,7 +168,7 @@ public actor XtreamService {
 
     private func fetchJSON<T: Decodable>(from url: URL) async throws -> T {
         var request = URLRequest(url: url)
-        request.timeoutInterval = 30
+        request.timeoutInterval = 90
         request.setValue(NetworkConfig.userAgent, forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await session.data(for: request)

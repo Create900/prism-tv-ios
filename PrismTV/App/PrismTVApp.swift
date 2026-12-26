@@ -129,10 +129,14 @@ final class AppContainer {
         }
     }
 
-    func resolveSeriesSummary(from item: StreamItem) -> SeriesSummary {
-        if let sk = item.seriesKey,
-           let match = channelListVM.seriesList.first(where: { $0.id == sk }) {
-            return match
+    func resolveSeriesSummary(from item: StreamItem) async -> SeriesSummary {
+        if let sk = item.seriesKey {
+            if let match = channelListVM.seriesList.first(where: { $0.id == sk }) {
+                return match
+            }
+            if let fetched = try? await repository.fetchSeriesSummaries(sourceID: item.sourceID, seriesKeys: [sk]).first {
+                return fetched
+            }
         }
         return SeriesSummary(
             id: item.seriesKey ?? item.id,
@@ -152,18 +156,19 @@ final class AppContainer {
     func resumeEpisodeFromProgress(_ record: WatchProgressRecord) async {
         guard let sourceID = channelListVM.activeSourceID else { return }
         if let sKey = record.seriesKey {
-            if let summary = channelListVM.seriesList.first(where: { $0.id == sKey }) {
-                if let episodes = try? await repository.fetchEpisodes(sourceID: sourceID, seriesKey: sKey),
-                   let ep = episodes.first(where: { $0.id == record.streamID }) ?? episodes.first {
-                    playerVM.openEpisode(
-                        ep,
-                        inSeries: summary,
-                        sourceID: sourceID,
-                        allEpisodes: episodes,
-                        startTimeSeconds: record.positionSeconds
-                    )
-                    return
-                }
+            let summary = channelListVM.seriesList.first(where: { $0.id == sKey })
+                ?? (try? await repository.fetchSeriesSummaries(sourceID: sourceID, seriesKeys: [sKey]).first)
+            if let summary,
+               let episodes = try? await repository.fetchEpisodes(sourceID: sourceID, seriesKey: sKey),
+               let ep = episodes.first(where: { $0.id == record.streamID }) ?? episodes.first {
+                playerVM.openEpisode(
+                    ep,
+                    inSeries: summary,
+                    sourceID: sourceID,
+                    allEpisodes: episodes,
+                    startTimeSeconds: record.positionSeconds
+                )
+                return
             }
         }
         if let stream = try? await catalogStore.fetchStream(id: record.streamID) {
@@ -172,11 +177,31 @@ final class AppContainer {
     }
 
     func playOfflineStream(streamID: String) async {
+        let resumeSec = repository.watchProgressPosition(streamID: streamID)
+        let record = downloadManager.fetchRecord(streamID: streamID)
+
+        if let sKey = record?.seriesKey, let sourceID = record?.sourceID {
+            let summary = channelListVM.seriesList.first(where: { $0.id == sKey })
+                ?? (try? await repository.fetchSeriesSummaries(sourceID: sourceID, seriesKeys: [sKey]).first)
+            if let summary,
+               let episodes = try? await repository.fetchEpisodes(sourceID: sourceID, seriesKey: sKey),
+               let ep = episodes.first(where: { $0.id == streamID }) {
+                playerVM.openEpisode(
+                    ep,
+                    inSeries: summary,
+                    sourceID: sourceID,
+                    allEpisodes: episodes,
+                    startTimeSeconds: resumeSec
+                )
+                return
+            }
+        }
+
         if let stream = try? await catalogStore.fetchStream(id: streamID) {
-            playerVM.open(item: stream)
+            playerVM.open(item: stream, startTimeSeconds: resumeSec)
             return
         }
-        guard let record = downloadManager.fetchRecord(streamID: streamID),
+        guard let record,
               let localURL = downloadManager.localPlayableURL(streamID: streamID) else { return }
         let offlineItem = StreamItem(
             id: record.streamID,
@@ -193,7 +218,7 @@ final class AppContainer {
             seasonNumber: record.seasonNumber,
             episodeNumber: record.episodeNumber
         )
-        playerVM.open(item: offlineItem)
+        playerVM.open(item: offlineItem, startTimeSeconds: resumeSec)
     }
 }
 
@@ -213,6 +238,9 @@ public struct PrismTVApp: App {
     @State private var navPath = NavigationPath()
     @State private var showOfflineBanner = false
     @State private var didApplyOfflineRoute = false
+    @State private var didResolveInitialOfflineRoute = false
+    @State private var userDidChangeTabManually = false
+    @State private var activeRecoveryWarning: String? = nil
 
     public init() {}
 
@@ -256,6 +284,23 @@ public struct PrismTVApp: App {
                     isBiometricUnlocked = false
                 }
             }
+            .onChange(of: selectedTab) { _, _ in
+                if !didApplyOfflineRoute || selectedTab != .archive {
+                    userDidChangeTabManually = true
+                }
+            }
+            .onChange(of: container.networkMonitor.hasReceivedInitialPath) { _, received in
+                guard received, !didResolveInitialOfflineRoute else { return }
+                didResolveInitialOfflineRoute = true
+                if !container.networkMonitor.isConnected && !userDidChangeTabManually {
+                    let completedDownloads = container.downloadManager.storageBreakdown().completedCount
+                    if completedDownloads > 0 {
+                        selectedTab = .archive
+                        showOfflineBanner = true
+                        didApplyOfflineRoute = true
+                    }
+                }
+            }
             .onChange(of: container.networkMonitor.isConnected) { _, isConnected in
                 if !isConnected {
                     if container.downloadManager.storageBreakdown().completedCount > 0 {
@@ -272,15 +317,29 @@ public struct PrismTVApp: App {
                 }
             }
             .task {
+                if let warning = container.recoveryWarning, !warning.isEmpty {
+                    activeRecoveryWarning = warning
+                }
                 container.backupService.performAutoBackupIfNeeded(force: false)
                 let completedDownloads = container.downloadManager.storageBreakdown().completedCount
-                if !container.networkMonitor.isConnected && completedDownloads > 0 {
-                    selectedTab = .archive
-                    showOfflineBanner = true
-                    didApplyOfflineRoute = true
+                if container.networkMonitor.hasReceivedInitialPath && !container.networkMonitor.isConnected && completedDownloads > 0 {
+                    didResolveInitialOfflineRoute = true
+                    if !userDidChangeTabManually {
+                        selectedTab = .archive
+                        showOfflineBanner = true
+                        didApplyOfflineRoute = true
+                    }
                 } else if container.playlistVM.hasConfiguredSource {
                     await container.channelListVM.loadForActiveSource()
                 }
+            }
+            .alert("Veritabanı Kurtarma", isPresented: Binding(
+                get: { activeRecoveryWarning != nil },
+                set: { if !$0 { activeRecoveryWarning = nil } }
+            )) {
+                Button("Tamam", role: .cancel) {}
+            } message: {
+                Text(activeRecoveryWarning ?? "")
             }
             .overlay(alignment: .top) {
                 if showOfflineBanner {
@@ -421,8 +480,10 @@ public struct PrismTVApp: App {
                             navPath.append(PrismRoute.movieDetail(movie))
                         },
                         onOpenSeriesQuery: { item in
-                            let summary = container.resolveSeriesSummary(from: item)
-                            navPath.append(PrismRoute.seriesDetail(summary))
+                            Task {
+                                let summary = await container.resolveSeriesSummary(from: item)
+                                navPath.append(PrismRoute.seriesDetail(summary))
+                            }
                         },
                         onBrowseCategory: { kind, categoryName in
                             Task {

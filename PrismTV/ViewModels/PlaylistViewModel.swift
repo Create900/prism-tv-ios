@@ -99,7 +99,11 @@ public final class PlaylistViewModel {
                     ) { [weak self] progress in
                         guard let self else { return }
                         self.importProgress = progress
-                        self.refreshLiveCountersIfNeeded()
+                        self.liveImportCounters = CatalogStats(
+                            liveCount: progress.liveCount,
+                            movieCount: progress.movieCount,
+                            seriesCount: progress.seriesCount
+                        )
                     }
                 case .xtreamCodes:
                     _ = try await repository.importXtream(
@@ -111,7 +115,11 @@ public final class PlaylistViewModel {
                     ) { [weak self] progress in
                         guard let self else { return }
                         self.importProgress = progress
-                        self.refreshLiveCountersIfNeeded()
+                        self.liveImportCounters = CatalogStats(
+                            liveCount: progress.liveCount,
+                            movieCount: progress.movieCount,
+                            seriesCount: progress.seriesCount
+                        )
                     }
                 }
 
@@ -163,7 +171,11 @@ public final class PlaylistViewModel {
                 ) { [weak self] progress in
                     guard let self else { return }
                     self.importProgress = progress
-                    self.refreshLiveCountersIfNeeded()
+                    self.liveImportCounters = CatalogStats(
+                        liveCount: progress.liveCount,
+                        movieCount: progress.movieCount,
+                        seriesCount: progress.seriesCount
+                    )
                 }
 
                 guard !Task.isCancelled else { return }
@@ -192,15 +204,23 @@ public final class PlaylistViewModel {
         guard !isImporting, let source = activeSource else { return }
         errorMessage = nil
         isImporting = true
+        liveImportCounters = CatalogStats()
         importProgress = ImportProgress(phase: "Kaynak yenileniyor...", parsedItems: 0, fractionCompleted: 0.1)
 
         importTask = Task { [weak self] in
             guard let self else { return }
             do {
                 try await repository.refreshSource(source) { [weak self] progress in
-                    self?.importProgress = progress
+                    guard let self else { return }
+                    self.importProgress = progress
+                    self.liveImportCounters = CatalogStats(
+                        liveCount: progress.liveCount,
+                        movieCount: progress.movieCount,
+                        seriesCount: progress.seriesCount
+                    )
                 }
                 self.reloadSources()
+                self.liveImportCounters = self.stats
                 self.isImporting = false
                 onSuccess()
             } catch is CancellationError {
@@ -220,6 +240,7 @@ public final class PlaylistViewModel {
         guard !isImporting else { return }
         errorMessage = nil
         isImporting = true
+        liveImportCounters = CatalogStats()
         importProgress = ImportProgress(phase: "Yerel dosya okunuyor...", parsedItems: 0, fractionCompleted: 0.1)
 
         importTask = Task { [weak self] in
@@ -234,10 +255,17 @@ public final class PlaylistViewModel {
             do {
                 let data = try Data(contentsOf: url)
                 try await repository.replaceLocalM3UFile(for: source, data: data) { [weak self] progress in
-                    self?.importProgress = progress
+                    guard let self else { return }
+                    self.importProgress = progress
+                    self.liveImportCounters = CatalogStats(
+                        liveCount: progress.liveCount,
+                        movieCount: progress.movieCount,
+                        seriesCount: progress.seriesCount
+                    )
                 }
                 guard !Task.isCancelled else { return }
                 self.reloadSources()
+                self.liveImportCounters = self.stats
                 self.isImporting = false
                 self.backupService?.performAutoBackupIfNeeded(force: true)
                 onSuccess()
@@ -307,24 +335,15 @@ public final class PlaylistViewModel {
         }
     }
 
-    public func refreshEPGForActiveSource() {
+    public func refreshEPGForActiveSource(onCompleted: @MainActor @escaping () -> Void = {}) {
         guard let source = activeSource else { return }
         Task { [weak self] in
             guard let self else { return }
             do {
                 try await repository.refreshEPG(for: source)
+                onCompleted()
             } catch {
                 self.errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func refreshLiveCountersIfNeeded() {
-        guard let active = repository.activeSource() else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            if let liveStats = try? await repository.fetchStats(sourceID: active.id) {
-                self.liveImportCounters = liveStats
             }
         }
     }

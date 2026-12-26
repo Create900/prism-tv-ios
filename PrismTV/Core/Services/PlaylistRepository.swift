@@ -105,9 +105,18 @@ public final class PlaylistRepository {
         do {
             stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
                 try await store.insertStagingBatch(batch)
-                let total = await counter.add(batch.count)
+                let snap = await counter.add(batch)
                 await MainActor.run {
-                    onProgress(ImportProgress(phase: "Kanallar ve katalog işleniyor...", parsedItems: total, fractionCompleted: nil))
+                    onProgress(
+                        ImportProgress(
+                            phase: "Kanallar ve katalog işleniyor...",
+                            parsedItems: snap.total,
+                            fractionCompleted: nil,
+                            liveCount: snap.live,
+                            movieCount: snap.movie,
+                            seriesCount: snap.series
+                        )
+                    )
                 }
             }
         } catch {
@@ -171,7 +180,7 @@ public final class PlaylistRepository {
         KeychainHelper.saveSecret(password, account: "xtream_pw_\(source.id)")
 
         do {
-            try await ingestXtreamCatalog(into: source, onProgress: onProgress)
+            try await ingestXtreamCatalog(into: source, skipAuthRefresh: true, onProgress: onProgress)
         } catch {
             KeychainHelper.deleteSecret(account: "xtream_pw_\(source.id)")
             try? await catalogStore.deleteCatalog(sourceID: source.id)
@@ -260,9 +269,18 @@ public final class PlaylistRepository {
             do {
                 stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
                     try await store.insertStagingBatch(batch)
-                    let total = await counter.add(batch.count)
+                    let snap = await counter.add(batch)
                     await MainActor.run {
-                        onProgress(ImportProgress(phase: "Katalog güncelleniyor...", parsedItems: total, fractionCompleted: nil))
+                        onProgress(
+                            ImportProgress(
+                                phase: "Katalog güncelleniyor...",
+                                parsedItems: snap.total,
+                                fractionCompleted: nil,
+                                liveCount: snap.live,
+                                movieCount: snap.movie,
+                                seriesCount: snap.series
+                            )
+                        )
                     }
                 }
             } catch {
@@ -302,9 +320,18 @@ public final class PlaylistRepository {
         do {
             stats = try await m3uParser.parse(data: data, sourceID: source.id, batchSize: 2_500) { batch in
                 try await store.insertStagingBatch(batch)
-                let total = await counter.add(batch.count)
+                let snap = await counter.add(batch)
                 await MainActor.run {
-                    onProgress(ImportProgress(phase: "Yerel liste güncelleniyor...", parsedItems: total, fractionCompleted: nil))
+                    onProgress(
+                        ImportProgress(
+                            phase: "Yerel liste güncelleniyor...",
+                            parsedItems: snap.total,
+                            fractionCompleted: nil,
+                            liveCount: snap.live,
+                            movieCount: snap.movie,
+                            seriesCount: snap.series
+                        )
+                    )
                 }
             }
         } catch {
@@ -685,6 +712,19 @@ public final class PlaylistRepository {
         try modelContext.save()
     }
 
+    public func watchProgressPosition(streamID: String) -> Double {
+        let targetID = streamID
+        let descriptor = FetchDescriptor<WatchProgressRecord>(
+            predicate: #Predicate { $0.streamID == targetID }
+        )
+        guard let record = (try? modelContext.fetch(descriptor))?.first,
+              record.progressFraction > 0.02,
+              record.progressFraction < 0.94 else {
+            return 0
+        }
+        return record.positionSeconds
+    }
+
     public func fetchWatchProgressForSeries(sourceID: String, seriesKey: String) -> [String: WatchProgressRecord] {
         let descriptor = FetchDescriptor<WatchProgressRecord>(
             predicate: #Predicate { $0.sourceID == sourceID && $0.seriesKey == seriesKey }
@@ -758,6 +798,7 @@ public final class PlaylistRepository {
 
     private func ingestXtreamCatalog(
         into source: PlaylistSource,
+        skipAuthRefresh: Bool = false,
         onProgress: @MainActor @Sendable (ImportProgress) -> Void
     ) async throws {
         guard let host = source.xtreamHost,
@@ -766,7 +807,8 @@ public final class PlaylistRepository {
             throw RepositoryError.invalidPlaylistURL
         }
 
-        if let auth = try? await xtreamService.authenticate(host: host, username: username, password: password) {
+        if !skipAuthRefresh,
+           let auth = try? await xtreamService.authenticate(host: host, username: username, password: password) {
             applyXtreamAccountInfo(auth.userInfo, to: source)
         }
 
@@ -783,123 +825,161 @@ public final class PlaylistRepository {
         let seriesCats = Dictionary((try await seriesCatsTask).map { ($0.categoryID.value, $0.categoryName) }, uniquingKeysWith: { first, _ in first })
 
         var orderCounter = 0
+        var liveTotal = 0
+        var vodTotal = 0
+        var seriesTotal = 0
+        let batchSize = 2_500
 
-        onProgress(ImportProgress(phase: "Canlı kanallar alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.35))
-        let liveDTOs = try await xtreamService.fetchLiveStreams(host: host, username: username, password: password)
-        var liveBuffer: [StreamItem] = []
-        liveBuffer.reserveCapacity(liveDTOs.count)
+        try await catalogStore.beginStaging(sourceID: source.id)
+        do {
+            onProgress(ImportProgress(phase: "Canlı kanallar alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.35))
+            let liveDTOs = try await xtreamService.fetchLiveStreams(host: host, username: username, password: password)
+            var liveChunk: [StreamItem] = []
+            liveChunk.reserveCapacity(batchSize)
 
-        for dto in liveDTOs {
-            let name = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Kanal \(dto.streamID.value)"
-            let rawGroup = dto.categoryID.flatMap { liveCats[$0.value] } ?? "Canlı TV"
-            let url = try await xtreamService.buildLiveStreamURL(
-                host: host,
-                username: username,
-                password: password,
-                streamID: dto.streamID.value,
-                ext: liveFormat.rawValue
-            )
-            liveBuffer.append(
-                StreamItem(
-                    id: "\(source.id)_live_\(dto.streamID.value)",
-                    sourceID: source.id,
-                    kind: .live,
-                    name: name,
-                    cleanTitle: M3UParser.cleanDisplayTitle(name, stripEpisodeSuffix: false),
-                    groupTitle: rawGroup,
-                    cleanGroupTitle: M3UParser.cleanGroupTitle(rawGroup),
-                    streamURL: url,
-                    logoURL: dto.streamIcon,
-                    tvgID: dto.epgChannelID,
-                    quality: StreamQuality.detect(from: name, groupTitle: rawGroup),
-                    containerFormat: liveContainer,
-                    addedOrder: orderCounter
+            for dto in liveDTOs {
+                try Task.checkCancellation()
+                let name = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Kanal \(dto.streamID.value)"
+                let rawGroup = dto.categoryID.flatMap { liveCats[$0.value] } ?? "Canlı TV"
+                let url = try await xtreamService.buildLiveStreamURL(
+                    host: host,
+                    username: username,
+                    password: password,
+                    streamID: dto.streamID.value,
+                    ext: liveFormat.rawValue
                 )
-            )
-            orderCounter += 1
-        }
-
-        onProgress(ImportProgress(phase: "Film arşivi alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.6))
-        let vodDTOs = try await xtreamService.fetchVODStreams(host: host, username: username, password: password)
-        var vodBuffer: [StreamItem] = []
-        vodBuffer.reserveCapacity(vodDTOs.count)
-
-        for dto in vodDTOs {
-            let name = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Film \(dto.streamID.value)"
-            let rawGroup = dto.categoryID.flatMap { vodCats[$0.value] } ?? "Filmler"
-            let url = try await xtreamService.buildMovieStreamURL(
-                host: host,
-                username: username,
-                password: password,
-                streamID: dto.streamID.value,
-                ext: dto.containerExtension
-            )
-            vodBuffer.append(
-                StreamItem(
-                    id: "\(source.id)_movie_\(dto.streamID.value)",
-                    sourceID: source.id,
-                    kind: .movie,
-                    name: name,
-                    cleanTitle: M3UParser.cleanDisplayTitle(name, stripEpisodeSuffix: false),
-                    groupTitle: rawGroup,
-                    cleanGroupTitle: M3UParser.cleanGroupTitle(rawGroup),
-                    streamURL: url,
-                    logoURL: dto.streamIcon,
-                    quality: StreamQuality.detect(from: name, groupTitle: rawGroup),
-                    containerFormat: StreamContainerFormat.detect(from: url),
-                    year: M3UParser.extractYear(from: name),
-                    rating: dto.rating?.doubleValue,
-                    addedOrder: orderCounter
+                liveChunk.append(
+                    StreamItem(
+                        id: "\(source.id)_live_\(dto.streamID.value)",
+                        sourceID: source.id,
+                        kind: .live,
+                        name: name,
+                        cleanTitle: M3UParser.cleanDisplayTitle(name, stripEpisodeSuffix: false),
+                        groupTitle: rawGroup,
+                        cleanGroupTitle: M3UParser.cleanGroupTitle(rawGroup),
+                        streamURL: url,
+                        logoURL: dto.streamIcon,
+                        tvgID: dto.epgChannelID,
+                        quality: StreamQuality.detect(from: name, groupTitle: rawGroup),
+                        containerFormat: liveContainer,
+                        addedOrder: orderCounter
+                    )
                 )
-            )
-            orderCounter += 1
-        }
+                orderCounter += 1
+                liveTotal += 1
+                if liveChunk.count >= batchSize {
+                    try await catalogStore.insertStagingBatch(liveChunk)
+                    liveChunk.removeAll(keepingCapacity: true)
+                    onProgress(ImportProgress(phase: "Canlı kanallar işleniyor...", parsedItems: orderCounter, fractionCompleted: 0.45, liveCount: liveTotal, movieCount: vodTotal, seriesCount: seriesTotal))
+                }
+            }
+            if !liveChunk.isEmpty {
+                try await catalogStore.insertStagingBatch(liveChunk)
+                liveChunk.removeAll(keepingCapacity: false)
+            }
 
-        onProgress(ImportProgress(phase: "Dizi kataloğu alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.85))
-        let seriesDTOs = try await xtreamService.fetchSeries(host: host, username: username, password: password)
-        var seriesBuffer: [StreamItem] = []
-        seriesBuffer.reserveCapacity(seriesDTOs.count)
+            onProgress(ImportProgress(phase: "Film arşivi alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.6, liveCount: liveTotal, movieCount: vodTotal, seriesCount: seriesTotal))
+            let vodDTOs = try await xtreamService.fetchVODStreams(host: host, username: username, password: password)
+            var vodChunk: [StreamItem] = []
+            vodChunk.reserveCapacity(batchSize)
 
-        for dto in seriesDTOs {
-            let title = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Dizi \(dto.seriesID.value)"
-            let rawGroup = dto.categoryID.flatMap { seriesCats[$0.value] } ?? "Diziler"
-            seriesBuffer.append(
-                StreamItem(
-                    id: "\(source.id)_series_meta_\(dto.seriesID.value)",
-                    sourceID: source.id,
-                    kind: .series,
-                    name: title,
-                    cleanTitle: M3UParser.cleanDisplayTitle(title, stripEpisodeSuffix: false),
-                    groupTitle: rawGroup,
-                    cleanGroupTitle: M3UParser.cleanGroupTitle(rawGroup),
-                    streamURL: "",
-                    logoURL: dto.cover,
-                    backdropURL: dto.backdropPath?.first,
-                    quality: StreamQuality.detect(from: title, groupTitle: rawGroup),
-                    containerFormat: .mkv,
-                    year: dto.releaseDate.flatMap(M3UParser.extractYear) ?? M3UParser.extractYear(from: title),
-                    rating: dto.rating?.doubleValue,
-                    synopsis: dto.plot,
-                    seriesKey: "\(source.id)_xtream_ser_\(dto.seriesID.value)",
-                    seasonNumber: 1,
-                    episodeNumber: 1,
-                    addedOrder: orderCounter
+            for dto in vodDTOs {
+                try Task.checkCancellation()
+                let name = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Film \(dto.streamID.value)"
+                let rawGroup = dto.categoryID.flatMap { vodCats[$0.value] } ?? "Filmler"
+                let url = try await xtreamService.buildMovieStreamURL(
+                    host: host,
+                    username: username,
+                    password: password,
+                    streamID: dto.streamID.value,
+                    ext: dto.containerExtension
                 )
-            )
-            orderCounter += 1
+                vodChunk.append(
+                    StreamItem(
+                        id: "\(source.id)_movie_\(dto.streamID.value)",
+                        sourceID: source.id,
+                        kind: .movie,
+                        name: name,
+                        cleanTitle: M3UParser.cleanDisplayTitle(name, stripEpisodeSuffix: false),
+                        groupTitle: rawGroup,
+                        cleanGroupTitle: M3UParser.cleanGroupTitle(rawGroup),
+                        streamURL: url,
+                        logoURL: dto.streamIcon,
+                        quality: StreamQuality.detect(from: name, groupTitle: rawGroup),
+                        containerFormat: StreamContainerFormat.detect(from: url),
+                        year: M3UParser.extractYear(from: name),
+                        rating: dto.rating?.doubleValue,
+                        addedOrder: orderCounter
+                    )
+                )
+                orderCounter += 1
+                vodTotal += 1
+                if vodChunk.count >= batchSize {
+                    try await catalogStore.insertStagingBatch(vodChunk)
+                    vodChunk.removeAll(keepingCapacity: true)
+                    onProgress(ImportProgress(phase: "Filmler işleniyor...", parsedItems: orderCounter, fractionCompleted: 0.72, liveCount: liveTotal, movieCount: vodTotal, seriesCount: seriesTotal))
+                }
+            }
+            if !vodChunk.isEmpty {
+                try await catalogStore.insertStagingBatch(vodChunk)
+                vodChunk.removeAll(keepingCapacity: false)
+            }
+
+            onProgress(ImportProgress(phase: "Dizi kataloğu alınıyor...", parsedItems: orderCounter, fractionCompleted: 0.85, liveCount: liveTotal, movieCount: vodTotal, seriesCount: seriesTotal))
+            let seriesDTOs = try await xtreamService.fetchSeries(host: host, username: username, password: password)
+            var seriesChunk: [StreamItem] = []
+            seriesChunk.reserveCapacity(batchSize)
+
+            for dto in seriesDTOs {
+                try Task.checkCancellation()
+                let title = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Dizi \(dto.seriesID.value)"
+                let rawGroup = dto.categoryID.flatMap { seriesCats[$0.value] } ?? "Diziler"
+                seriesChunk.append(
+                    StreamItem(
+                        id: "\(source.id)_series_meta_\(dto.seriesID.value)",
+                        sourceID: source.id,
+                        kind: .series,
+                        name: title,
+                        cleanTitle: M3UParser.cleanDisplayTitle(title, stripEpisodeSuffix: false),
+                        groupTitle: rawGroup,
+                        cleanGroupTitle: M3UParser.cleanGroupTitle(rawGroup),
+                        streamURL: "",
+                        logoURL: dto.cover,
+                        backdropURL: dto.backdropPath?.first,
+                        quality: StreamQuality.detect(from: title, groupTitle: rawGroup),
+                        containerFormat: .mkv,
+                        year: dto.releaseDate.flatMap(M3UParser.extractYear) ?? M3UParser.extractYear(from: title),
+                        rating: dto.rating?.doubleValue,
+                        synopsis: dto.plot,
+                        seriesKey: "\(source.id)_xtream_ser_\(dto.seriesID.value)",
+                        seasonNumber: 1,
+                        episodeNumber: 1,
+                        addedOrder: orderCounter
+                    )
+                )
+                orderCounter += 1
+                seriesTotal += 1
+                if seriesChunk.count >= batchSize {
+                    try await catalogStore.insertStagingBatch(seriesChunk)
+                    seriesChunk.removeAll(keepingCapacity: true)
+                    onProgress(ImportProgress(phase: "Diziler işleniyor...", parsedItems: orderCounter, fractionCompleted: 0.93, liveCount: liveTotal, movieCount: vodTotal, seriesCount: seriesTotal))
+                }
+            }
+            if !seriesChunk.isEmpty {
+                try await catalogStore.insertStagingBatch(seriesChunk)
+                seriesChunk.removeAll(keepingCapacity: false)
+            }
+
+            guard orderCounter > 0 else {
+                await catalogStore.discardStaging(sourceID: source.id)
+                throw RepositoryError.emptyPlaylist
+            }
+
+            _ = try await catalogStore.commitStaging(sourceID: source.id)
+        } catch {
+            await catalogStore.discardStaging(sourceID: source.id)
+            throw error
         }
-
-        var combinedBuffer: [StreamItem] = []
-        combinedBuffer.reserveCapacity(liveBuffer.count + vodBuffer.count + seriesBuffer.count)
-        combinedBuffer.append(contentsOf: liveBuffer)
-        combinedBuffer.append(contentsOf: vodBuffer)
-        combinedBuffer.append(contentsOf: seriesBuffer)
-
-        guard !combinedBuffer.isEmpty else {
-            throw RepositoryError.emptyPlaylist
-        }
-
-        try await catalogStore.replaceCatalog(sourceID: source.id, items: combinedBuffer)
 
         let stats = try await catalogStore.fetchStats(sourceID: source.id)
         source.liveCount = stats.liveCount
@@ -915,7 +995,16 @@ public final class PlaylistRepository {
             try? await syncEPG(fromURLString: epg, sourceID: source.id)
         }
 
-        onProgress(ImportProgress(phase: "Hazır", parsedItems: orderCounter, fractionCompleted: 1.0))
+        onProgress(
+            ImportProgress(
+                phase: "Hazır",
+                parsedItems: orderCounter,
+                fractionCompleted: 1.0,
+                liveCount: stats.liveCount,
+                movieCount: stats.movieCount,
+                seriesCount: stats.seriesCount
+            )
+        )
     }
 
     private func applyXtreamAccountInfo(_ userInfo: XtreamUserInfo?, to source: PlaylistSource) {
@@ -949,7 +1038,10 @@ public final class PlaylistRepository {
 
     private func syncEPG(fromURLString rawURL: String, sourceID: String) async throws {
         guard let url = URL(string: rawURL.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
-        let (data, response) = try await session.data(from: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 90
+        request.setValue(NetworkConfig.userAgent, forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: request)
         try validateHTTPResponse(response)
         let parsed = await epgParser.parse(data: data)
         if !parsed.isEmpty {
@@ -960,9 +1052,23 @@ public final class PlaylistRepository {
 
 private actor ProgressCounter {
     private var total = 0
-    func add(_ count: Int) -> Int {
-        total += count
-        return total
+    private var live = 0
+    private var movie = 0
+    private var seriesKeys = Set<String>()
+
+    func add(_ batch: [StreamItem]) -> (total: Int, live: Int, movie: Int, series: Int) {
+        total += batch.count
+        for item in batch {
+            switch item.kind {
+            case .live:
+                live += 1
+            case .movie:
+                movie += 1
+            case .series:
+                seriesKeys.insert(item.seriesKey ?? item.id)
+            }
+        }
+        return (total, live, movie, seriesKeys.count)
     }
 }
 #endif
