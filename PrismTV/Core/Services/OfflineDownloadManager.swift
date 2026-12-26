@@ -307,22 +307,40 @@ public final class OfflineDownloadManager: NSObject {
               let url = URL(string: rawURL) else {
             return
         }
-        try? FileManager.default.removeItem(at: resumeFile(for: streamID))
-        record.progress = 0
+
+        let isHLS = url.pathExtension.lowercased() == "m3u8" || record.localRelativePath?.hasSuffix(".movpkg") == true
+        let rFile = resumeFile(for: streamID)
+        let hasResumeDataFile = !isHLS && FileManager.default.fileExists(atPath: rFile.path)
+
         record.errorMessage = nil
         record.updatedAt = Date()
 
         if hasActiveTransfer || isPausedForPlayback {
+            if !hasResumeDataFile {
+                record.progress = 0
+            }
             record.state = .queued
             try? modelContext.save()
             notifyObservers()
             return
         }
 
+        if hasResumeDataFile, let resumeData = try? Data(contentsOf: rFile) {
+            try? FileManager.default.removeItem(at: rFile)
+            record.state = .downloading
+            try? modelContext.save()
+            let task = session.downloadTask(withResumeData: resumeData)
+            task.taskDescription = streamID
+            activeTasks[streamID] = task
+            task.resume()
+            notifyObservers()
+            return
+        }
+
+        record.progress = 0
         record.state = .downloading
         try? modelContext.save()
 
-        let isHLS = url.pathExtension.lowercased() == "m3u8" || record.localRelativePath?.hasSuffix(".movpkg") == true
         startTransfer(streamID: streamID, title: record.title, url: url, isHLS: isHLS)
         notifyObservers()
     }
@@ -552,6 +570,66 @@ public final class OfflineDownloadManager: NSObject {
         processNextQueuedDownloadIfNeeded()
     }
 
+    private func handleTaskCancelled(streamID: String, taskIdentifier: Int) {
+        if activeTasks[streamID]?.taskIdentifier == taskIdentifier {
+            activeTasks.removeValue(forKey: streamID)
+        }
+        #if os(iOS)
+        if activeAssetTasks[streamID]?.taskIdentifier == taskIdentifier {
+            activeAssetTasks.removeValue(forKey: streamID)
+        }
+        #endif
+        bytesPerSecondByID.removeValue(forKey: streamID)
+        lastByteSampleByID.removeValue(forKey: streamID)
+    }
+
+    private func finalizeStagedDownload(
+        streamID: String,
+        stagedURL: URL,
+        movedSize: Int64?,
+        moveError: String?
+    ) {
+        if let moveError {
+            try? FileManager.default.removeItem(at: stagedURL)
+            handleCompletion(
+                streamID: streamID,
+                savedRelativePath: nil,
+                fileSize: nil,
+                errorDescription: moveError
+            )
+            return
+        }
+
+        let record = fetchRecord(streamID: streamID)
+        let existingExt = record?.localRelativePath.map {
+            URL(fileURLWithPath: $0).pathExtension.lowercased()
+        }
+        let resolvedExt = (existingExt?.isEmpty == false ? existingExt! : "mp4")
+        let finalRelName = Self.safeFilename(for: streamID, ext: resolvedExt)
+        let finalDestination = downloadsDirectory.appendingPathComponent(finalRelName)
+
+        do {
+            if FileManager.default.fileExists(atPath: finalDestination.path) {
+                try FileManager.default.removeItem(at: finalDestination)
+            }
+            try FileManager.default.moveItem(at: stagedURL, to: finalDestination)
+            handleCompletion(
+                streamID: streamID,
+                savedRelativePath: finalRelName,
+                fileSize: movedSize,
+                errorDescription: nil
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: stagedURL)
+            handleCompletion(
+                streamID: streamID,
+                savedRelativePath: nil,
+                fileSize: nil,
+                errorDescription: error.localizedDescription
+            )
+        }
+    }
+
     private var hasActiveTransfer: Bool {
         #if os(iOS)
         return !activeTasks.isEmpty || !activeAssetTasks.isEmpty
@@ -681,31 +759,58 @@ extension OfflineDownloadManager: URLSessionDownloadDelegate {
         let dir = appSupport.appendingPathComponent("PrismTV/Downloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        let ext = downloadTask.originalRequest?.url?.pathExtension.lowercased()
-        let resolvedExt = (ext?.isEmpty == false ? ext! : "mp4")
-        let relName = Self.safeFilename(for: streamID, ext: resolvedExt)
-        let destination = dir.appendingPathComponent(relName)
+        let urlExt = [downloadTask.originalRequest?.url?.pathExtension, downloadTask.currentRequest?.url?.pathExtension]
+            .compactMap { $0?.lowercased() }
+            .first { !$0.isEmpty }
 
-        var movedSize: Int64?
-        var moveError: String?
-        do {
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
+        if let urlExt {
+            let relName = Self.safeFilename(for: streamID, ext: urlExt)
+            let destination = dir.appendingPathComponent(relName)
+
+            var movedSize: Int64?
+            var moveError: String?
+            do {
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    try FileManager.default.removeItem(at: destination)
+                }
+                try FileManager.default.moveItem(at: location, to: destination)
+                let attrs = try FileManager.default.attributesOfItem(atPath: destination.path)
+                movedSize = attrs[.size] as? Int64
+            } catch {
+                moveError = error.localizedDescription
             }
-            try FileManager.default.moveItem(at: location, to: destination)
-            let attrs = try FileManager.default.attributesOfItem(atPath: destination.path)
-            movedSize = attrs[.size] as? Int64
-        } catch {
-            moveError = error.localizedDescription
-        }
 
-        Task { @MainActor [weak self] in
-            self?.handleCompletion(
-                streamID: streamID,
-                savedRelativePath: relName,
-                fileSize: movedSize,
-                errorDescription: moveError
-            )
+            Task { @MainActor [weak self] in
+                self?.handleCompletion(
+                    streamID: streamID,
+                    savedRelativePath: relName,
+                    fileSize: movedSize,
+                    errorDescription: moveError
+                )
+            }
+        } else {
+            let stagedURL = dir.appendingPathComponent(Self.safeFilename(for: streamID, ext: "downloadtmp"))
+            var movedSize: Int64?
+            var moveError: String?
+            do {
+                if FileManager.default.fileExists(atPath: stagedURL.path) {
+                    try FileManager.default.removeItem(at: stagedURL)
+                }
+                try FileManager.default.moveItem(at: location, to: stagedURL)
+                let attrs = try FileManager.default.attributesOfItem(atPath: stagedURL.path)
+                movedSize = attrs[.size] as? Int64
+            } catch {
+                moveError = error.localizedDescription
+            }
+
+            Task { @MainActor [weak self] in
+                self?.finalizeStagedDownload(
+                    streamID: streamID,
+                    stagedURL: stagedURL,
+                    movedSize: movedSize,
+                    moveError: moveError
+                )
+            }
         }
     }
 
@@ -715,9 +820,23 @@ extension OfflineDownloadManager: URLSessionDownloadDelegate {
         didCompleteWithError error: Error?
     ) {
         guard let error, let streamID = task.taskDescription, !streamID.isEmpty else { return }
+        let nsError = error as NSError
+        let taskIdentifier = task.taskIdentifier
+        if nsError.code == NSURLErrorCancelled {
+            Task { @MainActor [weak self] in
+                self?.handleTaskCancelled(streamID: streamID, taskIdentifier: taskIdentifier)
+            }
+            return
+        }
+
+        let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
         let message = error.localizedDescription
         Task { @MainActor [weak self] in
-            self?.handleCompletion(
+            guard let self else { return }
+            if let resumeData {
+                try? resumeData.write(to: self.resumeFile(for: streamID), options: .atomic)
+            }
+            self.handleCompletion(
                 streamID: streamID,
                 savedRelativePath: nil,
                 fileSize: nil,

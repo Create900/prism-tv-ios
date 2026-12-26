@@ -31,24 +31,28 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
 
     private var nowPlayingTitle: String = "PrismTV"
     private var nowPlayingSubtitle: String?
-    private let audioSessionManager = AudioSessionManager()
+    private let ownsAudioSession: Bool
+    private let audioSessionManager: AudioSessionManager?
 
-    public override init() {
+    public init(ownsAudioSession: Bool = true) {
+        self.ownsAudioSession = ownsAudioSession
+        self.audioSessionManager = ownsAudioSession ? AudioSessionManager() : nil
         self.player = AVPlayer()
         self.player.automaticallyWaitsToMinimizeStalling = true
         super.init()
-        audioSessionManager.onPause = { [weak self] in
-            guard let self, self.player.currentItem != nil, self.snapshot.state == .playing else { return }
-            self.pause()
+        if let audioSessionManager {
+            audioSessionManager.onPause = { [weak self] in
+                guard let self, self.player.currentItem != nil, self.snapshot.state == .playing else { return }
+                self.pause()
+            }
+            audioSessionManager.onResume = { [weak self] in
+                guard let self, self.player.currentItem != nil, self.snapshot.state == .paused else { return }
+                self.play()
+            }
+            configureAudioSession()
+            audioSessionManager.startObserving()
         }
-        audioSessionManager.onResume = { [weak self] in
-            guard let self, self.player.currentItem != nil, self.snapshot.state == .paused else { return }
-            self.play()
-        }
-        configureAudioSession()
-        audioSessionManager.startObserving()
         observePlayerTimeControl()
-        configureRemoteCommands()
     }
 
     deinit {
@@ -93,8 +97,13 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
             isLive: isLive
         )
 
-        let headers = ["User-Agent": NetworkConfig.userAgent]
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let asset: AVURLAsset
+        if url.isFileURL {
+            asset = AVURLAsset(url: url)
+        } else {
+            let headers = ["User-Agent": NetworkConfig.userAgent]
+            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        }
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = isLive ? 4.0 : 12.0
 
@@ -225,41 +234,8 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
     // MARK: - Private Setup & Observations
 
     private func configureAudioSession() {
-        audioSessionManager.configureAndActivate()
-    }
-
-    private func configureRemoteCommands() {
-        #if os(iOS)
-        let center = MPRemoteCommandCenter.shared()
-        center.playCommand.isEnabled = true
-        center.pauseCommand.isEnabled = true
-        center.togglePlayPauseCommand.isEnabled = true
-        center.skipForwardCommand.isEnabled = true
-        center.skipForwardCommand.preferredIntervals = [10]
-        center.skipBackwardCommand.isEnabled = true
-        center.skipBackwardCommand.preferredIntervals = [10]
-
-        center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.play() }
-            return .success
-        }
-        center.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.pause() }
-            return .success
-        }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.togglePlayPause() }
-            return .success
-        }
-        center.skipForwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.seekBy(deltaSeconds: 10) }
-            return .success
-        }
-        center.skipBackwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor [weak self] in self?.seekBy(deltaSeconds: -10) }
-            return .success
-        }
-        #endif
+        guard ownsAudioSession else { return }
+        audioSessionManager?.configureAndActivate()
     }
 
     private func refreshNowPlayingInfo() {

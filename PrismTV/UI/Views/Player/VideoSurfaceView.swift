@@ -20,14 +20,22 @@ public struct VideoSurfaceView: UIViewRepresentable {
     }
 
     public func updateUIView(_ uiView: PlayerLayerContainerView, context: Context) {
-        uiView.playerLayer.videoGravity = aspectMode.videoGravity
+        if uiView.playerLayer.videoGravity != aspectMode.videoGravity {
+            uiView.playerLayer.videoGravity = aspectMode.videoGravity
+        }
         bindEngine(to: uiView)
     }
 
     private func bindEngine(to container: PlayerLayerContainerView) {
         if let hybrid = engine as? HybridPlayerEngine {
-            container.vlcSurfaceView.isHidden = (hybrid.activeBackend != .vlcKit)
-            container.ksSurfaceView.isHidden = (hybrid.activeBackend != .ksPlayer)
+            let hideVLC = (hybrid.activeBackend != .vlcKit)
+            let hideKS = (hybrid.activeBackend != .ksPlayer)
+            if container.vlcSurfaceView.isHidden != hideVLC {
+                container.vlcSurfaceView.isHidden = hideVLC
+            }
+            if container.ksSurfaceView.isHidden != hideKS {
+                container.ksSurfaceView.isHidden = hideKS
+            }
             hybrid.onBackendSwitch = { [weak container, weak hybrid] in
                 guard let container, let hybrid else { return }
                 hybrid.attach(
@@ -42,8 +50,12 @@ public struct VideoSurfaceView: UIViewRepresentable {
                 ksSurfaceView: container.ksSurfaceView
             )
         } else if let avEngine = engine as? AVPlayerEngine {
-            container.vlcSurfaceView.isHidden = true
-            container.ksSurfaceView.isHidden = true
+            if !container.vlcSurfaceView.isHidden {
+                container.vlcSurfaceView.isHidden = true
+            }
+            if !container.ksSurfaceView.isHidden {
+                container.ksSurfaceView.isHidden = true
+            }
             if container.playerLayer.player !== avEngine.player {
                 avEngine.attachPlayerLayer(container.playerLayer)
             }

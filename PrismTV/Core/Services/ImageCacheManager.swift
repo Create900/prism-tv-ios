@@ -78,19 +78,21 @@ public final class ImageCacheManager {
     }
 
     public func diskCacheSizeBytes() -> Int64 {
-        ioQueue.sync {
-            Self.calculateDirectoryBytes(at: diskDirectory)
+        let dir = diskDirectory
+        return ioQueue.sync {
+            Self.calculateDirectoryBytes(at: dir)
         }
     }
 
     public func clearCache() {
         memoryCache.removeAllObjects()
+        let dir = diskDirectory
         ioQueue.sync {
-            try? FileManager.default.removeItem(at: diskDirectory)
-            try? FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: dir)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            var mutableDir = diskDirectory
+            var mutableDir = dir
             try? mutableDir.setResourceValues(values)
         }
     }
@@ -120,10 +122,11 @@ public final class ImageCacheManager {
 
     private func writeImageDataToDisk(_ data: Data, at fileURL: URL) {
         let dir = diskDirectory
+        let limitBytes = Self.maxDiskBytes
         ioQueue.async {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try? data.write(to: fileURL, options: .atomic)
-            Self.trimDirectoryIfNeeded(at: dir, limitBytes: Self.maxDiskBytes)
+            Self.trimDirectoryIfNeeded(at: dir, limitBytes: limitBytes)
         }
     }
 
@@ -137,7 +140,7 @@ public final class ImageCacheManager {
         #endif
     }
 
-    private static func calculateDirectoryBytes(at directory: URL) -> Int64 {
+    private nonisolated static func calculateDirectoryBytes(at directory: URL) -> Int64 {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
         guard let enumerator = FileManager.default.enumerator(
             at: directory,
@@ -157,7 +160,7 @@ public final class ImageCacheManager {
         return total
     }
 
-    private static func trimDirectoryIfNeeded(at directory: URL, limitBytes: Int64) {
+    private nonisolated static func trimDirectoryIfNeeded(at directory: URL, limitBytes: Int64) {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard let enumerator = FileManager.default.enumerator(
             at: directory,

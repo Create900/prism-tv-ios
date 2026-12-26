@@ -371,7 +371,26 @@ public final class PlayerViewModel {
     // MARK: - Live TV Zapping & Next Episode
 
     public func zapTo(_ channel: StreamItem, variants: [StreamItem] = []) {
-        let resolvedVariants = variants.isEmpty ? [channel] : variants
+        let resolvedVariants: [StreamItem]
+        if !variants.isEmpty {
+            resolvedVariants = variants
+        } else if ChannelGroupingHelper.isGroupingEnabled,
+                  channel.kind == .live,
+                  !quickZapChannels.isEmpty {
+            let targetRaw = ChannelGroupingHelper.normalizedBaseName(from: channel.cleanTitle)
+            let targetKey = (targetRaw.isEmpty ? channel.cleanTitle : targetRaw).lowercased()
+            var matching = quickZapChannels.filter { candidate in
+                let raw = ChannelGroupingHelper.normalizedBaseName(from: candidate.cleanTitle)
+                let key = (raw.isEmpty ? candidate.cleanTitle : raw).lowercased()
+                return key == targetKey
+            }
+            if !matching.contains(where: { $0.id == channel.id }) {
+                matching.append(channel)
+            }
+            resolvedVariants = ChannelGroupingHelper.group(matching).first?.variants ?? matching
+        } else {
+            resolvedVariants = [channel]
+        }
         open(item: channel, quickZapList: quickZapChannels, qualityVariants: resolvedVariants)
     }
 

@@ -30,7 +30,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
 
     private static let failoverMemoryDefaultsKey = "prism_engine_failover_memory"
 
-    public let avEngine = AVPlayerEngine()
+    public let avEngine = AVPlayerEngine(ownsAudioSession: false)
     #if os(iOS) && canImport(KSPlayer)
     private let ksAdapter = KSPlayerAdapter()
     #endif
@@ -47,6 +47,7 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
     private weak var attachedPlayerLayer: AVPlayerLayer?
     private weak var attachedVLCSurface: UIView?
     private weak var attachedKSSurface: UIView?
+    private var lastAttachedBackend: ActivePlayerBackend?
     #endif
 
     private var failoverQueue: [ActivePlayerBackend] = [.avPlayer]
@@ -75,14 +76,15 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
         super.init()
 
         audioSessionManager.onPause = { [weak self] in
-            guard let self, self.activeBackend != .avPlayer, self.snapshot.state == .playing else { return }
+            guard let self, self.snapshot.state == .playing else { return }
             self.pause()
         }
         audioSessionManager.onResume = { [weak self] in
-            guard let self, self.activeBackend != .avPlayer, self.snapshot.state == .paused else { return }
+            guard let self, self.snapshot.state == .paused else { return }
             self.play()
         }
         audioSessionManager.startObserving()
+        configureRemoteCommands()
 
         avEngine.onSnapshotChange = { [weak self] newSnap in
             self?.handleBackendSnapshot(newSnap, from: .avPlayer)
@@ -103,6 +105,12 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
 
     #if os(iOS)
     public func attach(playerLayer: AVPlayerLayer, vlcSurfaceView: UIView, ksSurfaceView: UIView? = nil) {
+        let sameSurfaces = (attachedPlayerLayer === playerLayer)
+            && (attachedVLCSurface === vlcSurfaceView)
+            && (attachedKSSurface === ksSurfaceView)
+        if sameSurfaces && lastAttachedBackend == activeBackend {
+            return
+        }
         attachedPlayerLayer = playerLayer
         attachedVLCSurface = vlcSurfaceView
         attachedKSSurface = ksSurfaceView
@@ -141,8 +149,54 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
             vlcAdapter.attachDrawable(attachedVLCSurface)
             #endif
         }
+
+        if attachedPlayerLayer != nil || attachedVLCSurface != nil || attachedKSSurface != nil {
+            lastAttachedBackend = activeBackend
+        } else {
+            lastAttachedBackend = nil
+        }
     }
     #endif
+
+    private func configureRemoteCommands() {
+        #if os(iOS)
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.removeTarget(nil)
+        center.pauseCommand.removeTarget(nil)
+        center.togglePlayPauseCommand.removeTarget(nil)
+        center.skipForwardCommand.removeTarget(nil)
+        center.skipBackwardCommand.removeTarget(nil)
+
+        center.playCommand.isEnabled = true
+        center.pauseCommand.isEnabled = true
+        center.togglePlayPauseCommand.isEnabled = true
+        center.skipForwardCommand.isEnabled = true
+        center.skipForwardCommand.preferredIntervals = [10]
+        center.skipBackwardCommand.isEnabled = true
+        center.skipBackwardCommand.preferredIntervals = [10]
+
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.activeEngine.play() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.activeEngine.pause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.activeEngine.togglePlayPause() }
+            return .success
+        }
+        center.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.activeEngine.seekBy(deltaSeconds: 10) }
+            return .success
+        }
+        center.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.activeEngine.seekBy(deltaSeconds: -10) }
+            return .success
+        }
+        #endif
+    }
 
     public func load(
         url: URL,
@@ -161,10 +215,15 @@ public final class HybridPlayerEngine: NSObject, PlayerEngineProtocol {
         lastContainerFormat = containerFormat
         failReasons = []
 
-        let memKey = "\(url.host ?? "local")|\(containerFormat.rawValue)"
-        currentMemoryKey = memKey
-
-        failoverQueue = buildFailoverQueue(memoryKey: memKey, containerFormat: containerFormat)
+        let isLocalMovpkg = url.isFileURL && url.pathExtension.lowercased() == "movpkg"
+        if isLocalMovpkg {
+            currentMemoryKey = nil
+            failoverQueue = [.avPlayer]
+        } else {
+            let memKey = "\(url.host ?? "local")|\(containerFormat.rawValue)"
+            currentMemoryKey = memKey
+            failoverQueue = buildFailoverQueue(memoryKey: memKey, containerFormat: containerFormat)
+        }
         currentFailoverIndex = 0
         activeBackend = failoverQueue.first ?? .avPlayer
 
