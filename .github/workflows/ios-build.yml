@@ -74,6 +74,26 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Verify Packaged Info.plist (ATS, LaunchScreen, Permissions)
+        run: |
+          PLIST="build/Build/Products/Release-iphoneos/PrismTV.app/Info.plist"
+          plutil -p "$PLIST"
+          OUTPUT=$(plutil -p "$PLIST")
+          for KEY in \
+            '"NSAllowsArbitraryLoads" => 1' \
+            '"UILaunchScreen" =>' \
+            '"NSFaceIDUsageDescription" =>' \
+            '"UIFileSharingEnabled" => 1' \
+            '"NSLocalNetworkUsageDescription" =>' \
+            '"UIBackgroundModes" =>' \
+            '0 => "audio"'; do
+            echo "$OUTPUT" | grep -F -- "$KEY" >/dev/null || {
+              echo "MISSING REQUIRED INFO.PLIST ENTRY: $KEY"
+              exit 1
+            }
+          done
+          echo "ALL_REQUIRED_INFOPLIST_KEYS_VERIFIED"
+
       - name: Package Unsigned IPA
         run: |
           rm -rf Payload PrismTV-unsigned.ipa

@@ -29,6 +29,8 @@
     </dict>
     <key>NSFaceIDUsageDescription</key>
     <string>PrismTV erişimini ve çocuk kilidini doğrulamak için Face ID kullanılır.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Ev ağınızdaki yerel IPTV sunucularına ve medya kaynaklarına bağlanmak için yerel ağ erişimi kullanılır.</string>
     <key>UIFileSharingEnabled</key>
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>

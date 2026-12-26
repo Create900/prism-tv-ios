@@ -15,7 +15,7 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
 
     public var onSnapshotChange: (@MainActor (PlayerSnapshot) -> Void)?
 
-    public nonisolated(unsafe) let player: AVPlayer
+    public let player: AVPlayer
     private weak var playerLayer: AVPlayerLayer?
     private var pipController: AVPictureInPictureController?
 
@@ -23,6 +23,7 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
     nonisolated(unsafe) private var itemStatusObservation: NSKeyValueObservation?
     nonisolated(unsafe) private var timeControlObservation: NSKeyValueObservation?
     nonisolated(unsafe) private var endObserver: NSObjectProtocol?
+    private var trackTask: Task<Void, Never>?
 
     private var activeContainerFormat: StreamContainerFormat = .other
     private var pendingStartTimeSeconds: Double = 0
@@ -191,28 +192,38 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
     }
 
     public func selectAudioTrack(id: String) {
-        guard let item = player.currentItem,
-              let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible),
-              let option = group.options.first(where: { Self.optionID($0) == id }) else {
-            return
-        }
+        guard let item = player.currentItem else { return }
+        let asset = item.asset
         didApplyPreferredTracks = true
-        item.select(option, in: group)
-        refreshMediaTracks()
+        Task { @MainActor [weak self] in
+            guard let group = try? await asset.loadMediaSelectionGroup(for: .audible),
+                  let self,
+                  self.player.currentItem === item,
+                  let option = group.options.first(where: { Self.optionID($0) == id }) else {
+                return
+            }
+            item.select(option, in: group)
+            self.refreshMediaTracks()
+        }
     }
 
     public func selectSubtitleTrack(id: String?) {
-        guard let item = player.currentItem,
-              let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) else {
-            return
-        }
+        guard let item = player.currentItem else { return }
+        let asset = item.asset
         didApplyPreferredTracks = true
-        if let id, let option = group.options.first(where: { Self.optionID($0) == id }) {
-            item.select(option, in: group)
-        } else {
-            item.select(nil, in: group)
+        Task { @MainActor [weak self] in
+            guard let group = try? await asset.loadMediaSelectionGroup(for: .legible),
+                  let self,
+                  self.player.currentItem === item else {
+                return
+            }
+            if let id, let option = group.options.first(where: { Self.optionID($0) == id }) {
+                item.select(option, in: group)
+            } else {
+                item.select(nil, in: group)
+            }
+            self.refreshMediaTracks()
         }
-        refreshMediaTracks()
     }
 
     public func togglePictureInPicture() {
@@ -324,6 +335,8 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
     }
 
     private func clearCurrentItemObservers() {
+        trackTask?.cancel()
+        trackTask = nil
         itemStatusObservation?.invalidate()
         itemStatusObservation = nil
         if let endObserver {
@@ -386,44 +399,58 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
 
     private func refreshMediaTracks() {
         guard let item = player.currentItem else { return }
+        let asset = item.asset
+        trackTask?.cancel()
+        trackTask = Task { @MainActor [weak self] in
+            async let audioGroupTask = try? asset.loadMediaSelectionGroup(for: .audible)
+            async let subtitleGroupTask = try? asset.loadMediaSelectionGroup(for: .legible)
+            let audioGroup = await audioGroupTask
+            let subtitleGroup = await subtitleGroupTask
 
-        if !didApplyPreferredTracks {
-            didApplyPreferredTracks = true
-            applyPreferredTrackLanguage(on: item)
-        }
+            guard !Task.isCancelled, let self, self.player.currentItem === item else { return }
 
-        let selection = item.currentMediaSelection
-
-        if let audioGroup = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) {
-            let selectedAudio = selection.selectedMediaOption(in: audioGroup)
-            snapshot.audioTracks = audioGroup.options.map { opt in
-                MediaTrackOption(
-                    id: Self.optionID(opt),
-                    displayName: opt.displayName,
-                    languageCode: opt.locale?.identifier,
-                    isSelected: opt == selectedAudio
-                )
+            if !self.didApplyPreferredTracks {
+                self.didApplyPreferredTracks = true
+                self.applyPreferredTrackLanguage(on: item, audioGroup: audioGroup, subtitleGroup: subtitleGroup)
             }
-        } else {
-            snapshot.audioTracks = []
-        }
 
-        if let subtitleGroup = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) {
-            let selectedSub = selection.selectedMediaOption(in: subtitleGroup)
-            snapshot.subtitleTracks = subtitleGroup.options.map { opt in
-                MediaTrackOption(
-                    id: Self.optionID(opt),
-                    displayName: opt.displayName,
-                    languageCode: opt.locale?.identifier,
-                    isSelected: opt == selectedSub
-                )
+            let selection = item.currentMediaSelection
+
+            if let audioGroup {
+                let selectedAudio = selection.selectedMediaOption(in: audioGroup)
+                self.snapshot.audioTracks = audioGroup.options.map { opt in
+                    MediaTrackOption(
+                        id: Self.optionID(opt),
+                        displayName: opt.displayName,
+                        languageCode: opt.locale?.identifier,
+                        isSelected: opt == selectedAudio
+                    )
+                }
+            } else {
+                self.snapshot.audioTracks = []
             }
-        } else {
-            snapshot.subtitleTracks = []
+
+            if let subtitleGroup {
+                let selectedSub = selection.selectedMediaOption(in: subtitleGroup)
+                self.snapshot.subtitleTracks = subtitleGroup.options.map { opt in
+                    MediaTrackOption(
+                        id: Self.optionID(opt),
+                        displayName: opt.displayName,
+                        languageCode: opt.locale?.identifier,
+                        isSelected: opt == selectedSub
+                    )
+                }
+            } else {
+                self.snapshot.subtitleTracks = []
+            }
         }
     }
 
-    private func applyPreferredTrackLanguage(on item: AVPlayerItem) {
+    private func applyPreferredTrackLanguage(
+        on item: AVPlayerItem,
+        audioGroup: AVMediaSelectionGroup?,
+        subtitleGroup: AVMediaSelectionGroup?
+    ) {
         let pref = UserDefaults.standard.string(forKey: "prism_preferred_lang") ?? "Türkçe"
         let matchTokens: [String]
         switch pref {
@@ -435,13 +462,13 @@ public final class AVPlayerEngine: NSObject, PlayerEngineProtocol {
             return
         }
 
-        if let audioGroup = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible),
+        if let audioGroup,
            let audioMatch = Self.matchingOption(in: audioGroup.options, tokens: matchTokens) {
             item.select(audioMatch, in: audioGroup)
         }
-        if let subGroup = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible),
-           let subMatch = Self.matchingOption(in: subGroup.options, tokens: matchTokens) {
-            item.select(subMatch, in: subGroup)
+        if let subtitleGroup,
+           let subMatch = Self.matchingOption(in: subtitleGroup.options, tokens: matchTokens) {
+            item.select(subMatch, in: subtitleGroup)
         }
     }
 

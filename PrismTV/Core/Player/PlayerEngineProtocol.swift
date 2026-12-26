@@ -151,7 +151,15 @@ public enum PlayerEnginePreference: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .automatic: return "Otomatik (AVPlayer · KSPlayer · VLC)"
+        case .automatic:
+            var parts = ["AVPlayer"]
+            #if canImport(KSPlayer)
+            parts.append("KSPlayer")
+            #endif
+            #if canImport(VLCKit)
+            parts.append("VLC")
+            #endif
+            return "Otomatik (\(parts.joined(separator: " · ")))"
         case .avPlayer: return "Yerleşik AVPlayer (HLS · MP4 · PiP)"
         case .ksPlayer: return "KSPlayer (4K / HDR / PiP)"
         case .externalAdapter: return "VLCKit (MKV · TS · AVI)"

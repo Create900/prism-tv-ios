@@ -25,9 +25,8 @@ targets:
         excludes:
           - Tests/**
           - Inceleme/**
+          - App/Info.plist
           - "*.txt"
-    info:
-      path: PrismTV/App/Info.plist
     dependencies:
       - package: VLCKit
         product: VLCKit
@@ -47,6 +46,7 @@ targets:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_CFBundleDisplayName: PrismTV
+        INFOPLIST_FILE: PrismTV/App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
   PrismTVTests:
     type: bundle.unit-test
@@ -60,6 +60,7 @@ targets:
       base:
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   PrismTV:
     build:

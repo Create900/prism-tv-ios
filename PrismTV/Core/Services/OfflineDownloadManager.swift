@@ -1076,21 +1076,6 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate {
     ) {
         guard let streamID = assetDownloadTask.taskDescription, !streamID.isEmpty else { return }
 
-        if let httpResponse = assetDownloadTask.response as? HTTPURLResponse,
-           !(200...299).contains(httpResponse.statusCode) {
-            try? FileManager.default.removeItem(at: location)
-            let statusCode = httpResponse.statusCode
-            Task { @MainActor [weak self] in
-                self?.stageHLSBookmark(
-                    streamID: streamID,
-                    bookmarkData: nil,
-                    fileSize: nil,
-                    errorDescription: "Sunucu HLS indirmesini reddetti (HTTP \(statusCode))."
-                )
-            }
-            return
-        }
-
         let packageSize = Self.directorySizeBytes(at: location)
         var createdBookmark: Data?
         var bookmarkError: String?
