@@ -232,5 +232,215 @@ public enum MockData {
             containerFormat: .mkv
         )
     ]
+
+    public static let seriesStreamItems: [StreamItem] = [
+        StreamItem(
+            id: "mock-series-severance-s2e5",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Severance S02E05",
+            cleanTitle: "Severance",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/severance_s02e05.mkv",
+            containerFormat: .mkv,
+            year: 2025,
+            rating: 8.7,
+            synopsis: "Lumon Industries çalışanları iş ve özel yaşam anılarını cerrahi bir işlemle birbirinden ayırır.",
+            seriesKey: "\(sourceID)_ser_severance",
+            seasonNumber: 2,
+            episodeNumber: 5,
+            durationSeconds: 2940,
+            addedOrder: 20
+        ),
+        StreamItem(
+            id: "mock-series-barry-s4e8",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Barry S04E08",
+            cleanTitle: "Barry",
+            groupTitle: "HBO-MAX",
+            cleanGroupTitle: "HBO-MAX",
+            streamURL: "https://example.invalid/series/barry_s04e08.mkv",
+            containerFormat: .mkv,
+            year: 2023,
+            rating: 8.4,
+            synopsis: "Orta Batı'dan gelen eski bir tetikçi, Los Angeles'ta tiyatro sahnesiyle tanışınca hayatını değiştirmek ister.",
+            seriesKey: "\(sourceID)_ser_barry",
+            seasonNumber: 4,
+            episodeNumber: 8,
+            durationSeconds: 2100,
+            addedOrder: 21
+        ),
+        StreamItem(
+            id: "mock-series-silo-s2e1",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Silo S02E01",
+            cleanTitle: "Silo",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/silo_s02e01.mkv",
+            containerFormat: .mkv,
+            year: 2024,
+            rating: 8.1,
+            synopsis: "Yıkılmış bir gelecekte hayatta kalan son insanlar dev bir yeraltı silosunda yaşamaktadır.",
+            seriesKey: "\(sourceID)_ser_silo",
+            seasonNumber: 2,
+            episodeNumber: 1,
+            durationSeconds: 3120,
+            addedOrder: 22
+        ),
+        StreamItem(
+            id: "mock-series-tlou-s1e1",
+            sourceID: sourceID,
+            kind: .series,
+            name: "The Last of Us S01E01",
+            cleanTitle: "The Last of Us",
+            groupTitle: "HBO-MAX",
+            cleanGroupTitle: "HBO-MAX",
+            streamURL: "https://example.invalid/series/tlou_s01e01.mkv",
+            containerFormat: .mkv,
+            year: 2023,
+            rating: 8.8,
+            synopsis: "Modern uygarlığın çöküşünden yirmi yıl sonra Joel, genç Ellie'yi karantina bölgesinden çıkarmakla görevlendirilir.",
+            seriesKey: "\(sourceID)_ser_tlou",
+            seasonNumber: 1,
+            episodeNumber: 1,
+            durationSeconds: 4860,
+            addedOrder: 23
+        )
+    ]
+
+    public static let allCatalogItems: [StreamItem] = liveChannels + movies + seriesStreamItems
+
+    public static let epgProgramsByChannel: [String: [EPGProgram]] = {
+        var result: [String: [EPGProgram]] = [:]
+        for (channelID, pair) in sampleEPG {
+            let programs = [pair.current, pair.next].compactMap { $0 }
+            if !programs.isEmpty {
+                result[channelID] = programs
+            }
+        }
+        return result
+    }()
+}
+
+@MainActor
+public final class MockPlayerEngine: PlayerEngineProtocol {
+    public private(set) var snapshot: PlayerSnapshot = PlayerSnapshot()
+    public var onSnapshotChange: (@MainActor (PlayerSnapshot) -> Void)?
+
+    public init() {}
+
+    public func load(
+        url: URL,
+        isLive: Bool,
+        startTimeSeconds: Double,
+        containerFormat: StreamContainerFormat
+    ) {
+        _ = url
+        _ = containerFormat
+        snapshot = PlayerSnapshot(
+            state: .paused,
+            currentTimeSeconds: isLive ? 0 : (startTimeSeconds > 0 ? startTimeSeconds : 2840),
+            durationSeconds: isLive ? 0 : 9960,
+            bufferedSeconds: isLive ? 0 : 4200,
+            playbackRate: 1.0,
+            isPiPActive: false,
+            isPiPPossible: true,
+            aspectMode: .fit,
+            audioTracks: [
+                MediaTrackOption(id: "tr", displayName: "Türkçe 5.1", languageCode: "tr", isSelected: true),
+                MediaTrackOption(id: "en", displayName: "İngilizce Atmos", languageCode: "en", isSelected: false)
+            ],
+            subtitleTracks: [
+                MediaTrackOption(id: "sub-tr", displayName: "Türkçe", languageCode: "tr", isSelected: true)
+            ],
+            videoWidth: 3840,
+            videoHeight: 2160,
+            estimatedFPS: 60,
+            isLive: isLive
+        )
+        onSnapshotChange?(snapshot)
+    }
+
+    public func play() {
+        snapshot.state = .playing
+        onSnapshotChange?(snapshot)
+    }
+
+    public func pause() {
+        snapshot.state = .paused
+        onSnapshotChange?(snapshot)
+    }
+
+    public func togglePlayPause() {
+        snapshot.state = (snapshot.state == .playing) ? .paused : .playing
+        onSnapshotChange?(snapshot)
+    }
+
+    public func stop() {
+        snapshot.state = .idle
+        onSnapshotChange?(snapshot)
+    }
+
+    public func seek(to seconds: Double) {
+        snapshot.currentTimeSeconds = max(0, min(seconds, snapshot.durationSeconds))
+        onSnapshotChange?(snapshot)
+    }
+
+    public func seekBy(deltaSeconds: Double) {
+        seek(to: snapshot.currentTimeSeconds + deltaSeconds)
+    }
+
+    public func setPlaybackRate(_ rate: Float) {
+        snapshot.playbackRate = rate
+        onSnapshotChange?(snapshot)
+    }
+
+    public func setVolume(_ volume: Float) {
+        _ = volume
+    }
+
+    public func setAspectMode(_ mode: PlayerAspectMode) {
+        snapshot.aspectMode = mode
+        onSnapshotChange?(snapshot)
+    }
+
+    public func selectAudioTrack(id: String) {
+        snapshot.audioTracks = snapshot.audioTracks.map {
+            MediaTrackOption(
+                id: $0.id,
+                displayName: $0.displayName,
+                languageCode: $0.languageCode,
+                isSelected: $0.id == id
+            )
+        }
+        onSnapshotChange?(snapshot)
+    }
+
+    public func selectSubtitleTrack(id: String?) {
+        snapshot.subtitleTracks = snapshot.subtitleTracks.map {
+            MediaTrackOption(
+                id: $0.id,
+                displayName: $0.displayName,
+                languageCode: $0.languageCode,
+                isSelected: $0.id == id
+            )
+        }
+        onSnapshotChange?(snapshot)
+    }
+
+    public func togglePictureInPicture() {
+        snapshot.isPiPActive.toggle()
+        onSnapshotChange?(snapshot)
+    }
+
+    public func updateNowPlayingMetadata(title: String, subtitle: String?, isLive: Bool) {
+        _ = title
+        _ = subtitle
+        _ = isLive
+    }
 }
 #endif

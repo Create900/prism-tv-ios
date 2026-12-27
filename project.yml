@@ -24,6 +24,7 @@ targets:
       - path: PrismTV
         excludes:
           - Tests/**
+          - UITests/**
           - Inceleme/**
           - App/Info.plist
           - "*.txt"
@@ -61,12 +62,29 @@ targets:
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         GENERATE_INFOPLIST_FILE: YES
+  PrismTVUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: PrismTV/UITests
+    dependencies:
+      - target: PrismTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.prismtv.ios.uitests
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: PrismTV
 schemes:
   PrismTV:
     build:
       targets:
         PrismTV: all
         PrismTVTests: [test]
+        PrismTVUITests: [test]
     test:
       targets:
         - PrismTVTests
+        - PrismTVUITests

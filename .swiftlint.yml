@@ -1,0 +1,30 @@
+included:
+  - PrismTV
+
+excluded:
+  - .build
+  - .spm-cache
+  - build
+  - build-sim
+  - DerivedData
+  - PrismTV/Inceleme
+
+disabled_rules:
+  - line_length
+  - file_length
+  - function_body_length
+  - type_body_length
+  - cyclomatic_complexity
+  - function_parameter_count
+  - identifier_name
+  - nesting
+  - multiple_closures_with_trailing_closure
+
+opt_in_rules:
+  - force_unwrapping
+  - empty_count
+
+force_unwrapping: warning
+empty_count: warning
+force_try: warning
+force_cast: warning

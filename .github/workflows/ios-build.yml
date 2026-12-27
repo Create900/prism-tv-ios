@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      build_ipa:
+        description: "Build Release Unsigned IPA"
+        required: false
+        type: boolean
+        default: true
       run_simulator:
         description: "Also run Xcode iOS Simulator build"
         required: false
@@ -18,9 +23,163 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ui-quality-and-screenshots:
+    name: SwiftLint & UI Screenshots
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 16.4
+        run: |
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          fi
+          xcodebuild -version
+
+      - name: Run SwiftLint
+        run: |
+          if ! command -v swiftlint >/dev/null 2>&1; then
+            brew install swiftlint
+          fi
+          swiftlint version
+          swiftlint lint --config .swiftlint.yml --reporter github-actions-logging
+
+      - name: Cache SPM Packages (VLCKit)
+        uses: actions/cache@v4
+        with:
+          path: .spm-cache
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -sSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+            rm -rf /tmp/xcodegen-dist
+            unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+            XCG_BIN=$(find /tmp/xcodegen-dist -name xcodegen -type f | head -n 1)
+            chmod +x "$XCG_BIN"
+            echo "$(dirname "$XCG_BIN")" >> "$GITHUB_PATH"
+            "$XCG_BIN" --version
+          else
+            xcodegen --version
+          fi
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Capture UI Screenshots
+        run: |
+          set -euo pipefail
+          rm -rf build/screenshots build/UITests.xcresult
+          mkdir -p build/screenshots
+
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          preferred = ["iPhone 16 Pro", "iPhone 16", "iPhone 15 Pro", "iPhone 15", "iPhone 16e"]
+          ios_runtimes = sorted([k for k in data if "SimRuntime.iOS" in k], reverse=True)
+          for rt in ios_runtimes:
+              devs = [d for d in data[rt] if d.get("isAvailable")]
+              for name in preferred:
+                  for d in devs:
+                      if d["name"] == name:
+                          print(d["udid"])
+                          sys.exit(0)
+              for d in devs:
+                  if "iPhone" in d["name"]:
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "Selected Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+
+          export TEST_RUNNER_SCREENSHOT_OUTPUT_DIR="$(pwd)/build/screenshots"
+          xcodebuild \
+            -project PrismTV.xcodeproj \
+            -scheme PrismTV \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath build-sim \
+            -clonedSourcePackagesDirPath .spm-cache \
+            -resultBundlePath build/UITests.xcresult \
+            -only-testing:PrismTVUITests \
+            CODE_SIGNING_ALLOWED=NO \
+            test
+
+          EXPECTED=(
+            "01-live-portrait.png"
+            "02-movies-portrait.png"
+            "03-series-portrait.png"
+            "04-player-portrait.png"
+            "05-player-landscape.png"
+          )
+
+          MISSING=0
+          for FILE in "${EXPECTED[@]}"; do
+            if [ ! -s "build/screenshots/$FILE" ]; then
+              MISSING=1
+            fi
+          done
+
+          if [ "$MISSING" -eq 1 ] && [ -d build/UITests.xcresult ]; then
+            echo "Fallback: exporting attachments from build/UITests.xcresult"
+            rm -rf build/xcresult-attachments
+            xcrun xcresulttool export attachments \
+              --path build/UITests.xcresult \
+              --output-path build/xcresult-attachments || true
+            python3 - <<'PY'
+          import json, os, shutil
+          manifest = "build/xcresult-attachments/manifest.json"
+          if os.path.exists(manifest):
+              with open(manifest) as f:
+                  entries = json.load(f)
+              for entry in entries:
+                  for att in entry.get("attachments", []):
+                      suggested = att.get("suggestedHumanReadableName", "")
+                      exported = att.get("exportedFileName", "")
+                      src = os.path.join("build/xcresult-attachments", exported)
+                      if os.path.isfile(src):
+                          for target in [
+                              "01-live-portrait.png",
+                              "02-movies-portrait.png",
+                              "03-series-portrait.png",
+                              "04-player-portrait.png",
+                              "05-player-landscape.png",
+                          ]:
+                              stem = target.replace(".png", "")
+                              if stem in suggested or stem in exported:
+                                  shutil.copyfile(src, os.path.join("build/screenshots", target))
+          PY
+          fi
+
+          for FILE in "${EXPECTED[@]}"; do
+            if [ ! -s "build/screenshots/$FILE" ]; then
+              echo "MISSING OR EMPTY SCREENSHOT: build/screenshots/$FILE"
+              ls -la build/screenshots || true
+              exit 1
+            fi
+          done
+
+          ls -lh build/screenshots/
+          sips -g pixelWidth -g pixelHeight build/screenshots/*.png
+
+      - name: Upload Screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrismTV-screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: error
+          retention-days: 14
+
   build-and-package:
     name: Swift 6 Core Tests & Unsigned iOS IPA
     runs-on: macos-15
+    if: ${{ !contains(github.event.head_commit.message, '[skip-ipa]') && (github.event_name != 'workflow_dispatch' || inputs.build_ipa == true) }}
     steps:
       - uses: actions/checkout@v4
 

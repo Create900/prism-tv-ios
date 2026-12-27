@@ -39,39 +39,97 @@ final class AppContainer {
     let backupService: BackupService
     let notificationService: LocalNotificationService
     let recoveryWarning: String?
+    let isUITesting: Bool
+
+    static var isUITestingLaunch: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-UITesting")
+        #else
+        return false
+        #endif
+    }
 
     init() {
+        let uiTesting = Self.isUITestingLaunch
+        self.isUITesting = uiTesting
+
         let schema = Schema([
             PlaylistSource.self,
             FavoriteRecord.self,
             WatchProgressRecord.self,
             OfflineDownloadRecord.self
         ])
-        let persistentConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
         var warnings: [String] = []
         let resolvedModelContainer: ModelContainer
-        if let diskContainer = try? ModelContainer(for: schema, configurations: [persistentConfig]) {
-            resolvedModelContainer = diskContainer
-        } else {
-            warnings.append("Kalıcı ayar veritabanı kurtarılamadı; geçici bellek modu aktif.")
+        if uiTesting {
             let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
             resolvedModelContainer = (try? ModelContainer(for: schema, configurations: [memoryConfig]))
                 ?? {
                     let emergencyURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("prism_emergency_\(UUID().uuidString).store")
+                        .appendingPathComponent("prism_uitest_\(UUID().uuidString).store")
                     let emergencyConfig = ModelConfiguration(schema: schema, url: emergencyURL)
                     return try! ModelContainer(for: schema, configurations: [emergencyConfig])
                 }()
+        } else {
+            let persistentConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            if let diskContainer = try? ModelContainer(for: schema, configurations: [persistentConfig]) {
+                resolvedModelContainer = diskContainer
+            } else {
+                warnings.append("Kalıcı ayar veritabanı kurtarılamadı; geçici bellek modu aktif.")
+                let memoryConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+                resolvedModelContainer = (try? ModelContainer(for: schema, configurations: [memoryConfig]))
+                    ?? {
+                        let emergencyURL = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("prism_emergency_\(UUID().uuidString).store")
+                        let emergencyConfig = ModelConfiguration(schema: schema, url: emergencyURL)
+                        return try! ModelContainer(for: schema, configurations: [emergencyConfig])
+                    }()
+            }
         }
 
-        let resolvedCatalogStore = Self.openOrRecoverCatalogStore(warnings: &warnings)
+        let resolvedCatalogStore: CatalogStore
+        if uiTesting {
+            let tempDB = FileManager.default.temporaryDirectory
+                .appendingPathComponent("prism_uitest_\(UUID().uuidString).sqlite3")
+            resolvedCatalogStore = (try? CatalogStore(databaseURL: tempDB))
+                ?? Self.openOrRecoverCatalogStore(warnings: &warnings)
+        } else {
+            resolvedCatalogStore = Self.openOrRecoverCatalogStore(warnings: &warnings)
+        }
 
         self.modelContainer = resolvedModelContainer
         self.catalogStore = resolvedCatalogStore
         self.recoveryWarning = warnings.isEmpty ? nil : warnings.joined(separator: "\n")
 
         let context = resolvedModelContainer.mainContext
+        #if DEBUG
+        if uiTesting {
+            let demoSource = PlaylistSource(
+                id: MockData.sourceID,
+                name: "PrismTV Demo",
+                sourceType: .m3uURL,
+                m3uURLString: "https://example.invalid/demo.m3u",
+                isActive: true,
+                lastSyncedAt: Date(),
+                liveCount: MockData.liveChannels.count,
+                movieCount: MockData.movies.count,
+                seriesCount: MockData.seriesList.count
+            )
+            context.insert(demoSource)
+            let demoProgress = WatchProgressRecord(
+                streamID: "mock-movie-interstellar",
+                sourceID: MockData.sourceID,
+                kind: .movie,
+                title: "Interstellar",
+                positionSeconds: 3720,
+                durationSeconds: 10140
+            )
+            context.insert(demoProgress)
+            try? context.save()
+        }
+        #endif
+
         let notifService = LocalNotificationService()
         let monitor = NetworkMonitor()
         let dlManager = OfflineDownloadManager(modelContext: context, notificationService: notifService)
@@ -87,7 +145,25 @@ final class AppContainer {
         self.channelListVM = ChannelListViewModel(repository: repo)
         self.epgVM = EPGViewModel(repository: repo)
         self.archiveVM = ArchiveViewModel(downloadManager: dlManager)
-        self.playerVM = PlayerViewModel(repository: repo, downloadManager: dlManager, networkMonitor: monitor)
+        #if DEBUG
+        let playerEngine: (any PlayerEngineProtocol)? = uiTesting ? MockPlayerEngine() : nil
+        #else
+        let playerEngine: (any PlayerEngineProtocol)? = nil
+        #endif
+        self.playerVM = PlayerViewModel(
+            engine: playerEngine,
+            repository: repo,
+            downloadManager: dlManager,
+            networkMonitor: monitor
+        )
+    }
+
+    func seedMockCatalogIfNeeded() async {
+        #if DEBUG
+        guard isUITesting else { return }
+        try? await catalogStore.replaceCatalog(sourceID: MockData.sourceID, items: MockData.allCatalogItems)
+        try? await catalogStore.replaceEPG(MockData.epgProgramsByChannel, sourceID: MockData.sourceID)
+        #endif
     }
 
     private static func openOrRecoverCatalogStore(warnings: inout [String]) -> CatalogStore {
@@ -246,7 +322,12 @@ public struct PrismTVApp: App {
     @State private var userDidChangeTabManually = false
     @State private var activeRecoveryWarning: String? = nil
 
-    public init() {}
+    public init() {
+        if AppContainer.isUITestingLaunch {
+            _showSplash = State(initialValue: false)
+            _isBiometricUnlocked = State(initialValue: true)
+        }
+    }
 
     public var body: some Scene {
         WindowGroup {
@@ -321,6 +402,11 @@ public struct PrismTVApp: App {
                 }
             }
             .task {
+                if container.isUITesting {
+                    await container.seedMockCatalogIfNeeded()
+                    await container.channelListVM.loadForActiveSource()
+                    return
+                }
                 if let warning = container.recoveryWarning, !warning.isEmpty {
                     activeRecoveryWarning = warning
                 }

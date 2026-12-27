@@ -242,6 +242,7 @@ public struct MoviesView: View {
                     .background(Capsule().fill(Color.white))
                 }
                 .buttonStyle(PrismScaleButtonStyle())
+                .accessibilityIdentifier("movies_hero_play_button")
             }
             .padding(.bottom, 8)
         }

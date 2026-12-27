@@ -219,7 +219,13 @@ public struct PlayerOverlayView: View {
             infoOrEpisodesSheet
         }
         .onAppear {
+            #if DEBUG
+            if !ProcessInfo.processInfo.arguments.contains("-UITesting") {
+                requestOrientation(.landscape)
+            }
+            #else
             requestOrientation(.landscape)
+            #endif
         }
         .onDisappear {
             requestOrientation(.allButUpsideDown)
@@ -1035,6 +1041,7 @@ public struct PlayerOverlayView: View {
         }
         .buttonStyle(PrismScaleButtonStyle())
         .accessibilityLabel("Oynatıcıyı Kapat")
+        .accessibilityIdentifier("player_close_button")
     }
 
     private var activeLanguageLabel: String {

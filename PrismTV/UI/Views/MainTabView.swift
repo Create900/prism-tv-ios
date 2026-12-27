@@ -202,5 +202,6 @@ public struct MainTabView<ArchiveContent: View, SearchContent: View>: View {
             }
         }
         .buttonStyle(PrismScaleButtonStyle())
+        .accessibilityIdentifier("tab_\(tab.rawValue)")
     }
 }
