@@ -18,11 +18,11 @@ public enum MockData {
     )
 
     public static let dune2Enrichment = TMDBEnrichment(
-        tmdbID: 693134,
-        backdropURL: previewArt("hero_dune2.jpg"),
-        posterURL: previewArt("poster_dune2.jpg"),
         synopsis: "Paul Atreides, Chani ve Fremen halkıyla güçlerini birleştirerek ailesini yok eden komploculara karşı intikam savaşına hazırlanır. Sevdiği kadın ile evrenin kaderi arasında bir seçim yapmak zorundadır.",
         rating: 8.8,
+        backdropURL: previewArt("hero_dune2.jpg"),
+        posterURL: previewArt("poster_dune2.jpg"),
+        runtimeMinutes: 166,
         cast: [
             TMDBCastMember(
                 id: 1190668,
