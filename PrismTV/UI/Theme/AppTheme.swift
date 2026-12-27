@@ -98,6 +98,7 @@ public struct PrismGlassModifier<S: InsettableShape>: ViewModifier {
                         .regular,
                         in: shape
                     )
+                    .contentShape(shape)
             } else {
                 fallbackGlass(content: content)
             }
@@ -125,6 +126,7 @@ public struct PrismGlassModifier<S: InsettableShape>: ViewModifier {
                     lineWidth: 0.75
                 )
             )
+            .contentShape(shape)
     }
 }
 
@@ -152,17 +154,7 @@ public struct PrismGlassGroup<Content: View>: View {
     }
 
     public var body: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) {
-                content
-            }
-        } else {
-            content
-        }
-        #else
         content
-        #endif
     }
 }
 

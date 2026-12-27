@@ -211,6 +211,8 @@ public struct SettingsView: View {
                     .frame(width: 38, height: 38)
                     .prismGlass(in: Circle(), interactive: true)
             }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
             .buttonStyle(PrismScaleButtonStyle())
             .accessibilityLabel("Geri")
             .accessibilityIdentifier("settings_back_button")

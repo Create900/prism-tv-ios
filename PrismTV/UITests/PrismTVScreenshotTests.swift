@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class PrismTVScreenshotTests: XCTestCase {
@@ -214,7 +215,7 @@ final class PrismTVScreenshotTests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             _ = overlayElement.waitForExistence(timeout: 3)
         }
-        try saveScreenshot(named: portraitName)
+        try saveScreenshot(named: portraitName, isLandscape: false)
 
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.3)
@@ -222,7 +223,7 @@ final class PrismTVScreenshotTests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             _ = overlayElement.waitForExistence(timeout: 3)
         }
-        try saveScreenshot(named: landscapeName)
+        try saveScreenshot(named: landscapeName, isLandscape: true)
 
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 0.7)
@@ -267,9 +268,35 @@ final class PrismTVScreenshotTests: XCTestCase {
     }
 
     @MainActor
-    private func saveScreenshot(named name: String) throws {
+    private func saveScreenshot(named name: String, isLandscape: Bool) throws {
         let screenshot = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
+        let rawImage = screenshot.image
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = rawImage.scale
+        format.opaque = true
+
+        var normalizedImage = rawImage
+        if rawImage.imageOrientation != .up {
+            let uprightRenderer = UIGraphicsImageRenderer(size: rawImage.size, format: format)
+            normalizedImage = uprightRenderer.image { _ in
+                rawImage.draw(in: CGRect(origin: .zero, size: rawImage.size))
+            }
+        }
+
+        if isLandscape && normalizedImage.size.height > normalizedImage.size.width {
+            let targetSize = CGSize(width: normalizedImage.size.height, height: normalizedImage.size.width)
+            let rotatedRenderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+            let sourceImage = normalizedImage
+            normalizedImage = rotatedRenderer.image { ctx in
+                ctx.cgContext.translateBy(x: 0, y: sourceImage.size.width)
+                ctx.cgContext.rotate(by: -CGFloat.pi / 2)
+                sourceImage.draw(at: .zero)
+            }
+        }
+
+        let pngData = normalizedImage.pngData() ?? screenshot.pngRepresentation
+        let attachment = XCTAttachment(data: pngData, uniformTypeIdentifier: "public.png")
         attachment.name = "\(name).png"
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -287,6 +314,6 @@ final class PrismTVScreenshotTests: XCTestCase {
 
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
         let fileURL = outputDir.appendingPathComponent("\(name).png")
-        try screenshot.pngRepresentation.write(to: fileURL)
+        try pngData.write(to: fileURL)
     }
 }

@@ -209,6 +209,16 @@ jobs:
             fi
           done
 
+          for FILE in build/screenshots/*-landscape.png; do
+            if [ -f "$FILE" ]; then
+              W=$(sips -g pixelWidth "$FILE" | awk '/pixelWidth/{print $2}')
+              H=$(sips -g pixelHeight "$FILE" | awk '/pixelHeight/{print $2}')
+              if [ -n "$W" ] && [ -n "$H" ] && [ "$H" -gt "$W" ]; then
+                sips -r 270 "$FILE" >/dev/null
+              fi
+            fi
+          done
+
           ls -lh build/screenshots/
           sips -g pixelWidth -g pixelHeight build/screenshots/*.png
 
