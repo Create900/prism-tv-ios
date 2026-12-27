@@ -235,10 +235,86 @@ public enum MockData {
 
     public static let seriesStreamItems: [StreamItem] = [
         StreamItem(
+            id: "mock-series-severance-s1e1",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Severance S01E01 — Good News About Hell",
+            cleanTitle: "Severance",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/severance_s01e01.mkv",
+            containerFormat: .mkv,
+            year: 2022,
+            rating: 8.7,
+            synopsis: "Mark Scout, Lumon Industries'in ayrılmış katında yeni bir ekip üyesini karşılar.",
+            seriesKey: "\(sourceID)_ser_severance",
+            seasonNumber: 1,
+            episodeNumber: 1,
+            durationSeconds: 3420,
+            addedOrder: 20
+        ),
+        StreamItem(
+            id: "mock-series-severance-s1e2",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Severance S01E02 — Half Loop",
+            cleanTitle: "Severance",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/severance_s01e02.mkv",
+            containerFormat: .mkv,
+            year: 2022,
+            rating: 8.7,
+            synopsis: "Helly oryantasyon sürecine direnirken ekip ofis kurallarını sorgulamaya başlar.",
+            seriesKey: "\(sourceID)_ser_severance",
+            seasonNumber: 1,
+            episodeNumber: 2,
+            durationSeconds: 3180,
+            addedOrder: 21
+        ),
+        StreamItem(
+            id: "mock-series-severance-s2e1",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Severance S02E01 — Hello, Ms. Cobel",
+            cleanTitle: "Severance",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/severance_s02e01.mkv",
+            containerFormat: .mkv,
+            year: 2025,
+            rating: 8.7,
+            synopsis: "Mark, MDR katına geri döndüğünde beklenmedik değişimlerle karşılaşır.",
+            seriesKey: "\(sourceID)_ser_severance",
+            seasonNumber: 2,
+            episodeNumber: 1,
+            durationSeconds: 3300,
+            addedOrder: 22
+        ),
+        StreamItem(
+            id: "mock-series-severance-s2e4",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Severance S02E04 — Woe's Hollow",
+            cleanTitle: "Severance",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/severance_s02e04.mkv",
+            containerFormat: .mkv,
+            year: 2025,
+            rating: 8.7,
+            synopsis: "Kış ortasında düzenlenen zorlu saha etkinliği ekip arasındaki güven sınırlarını zorlar.",
+            seriesKey: "\(sourceID)_ser_severance",
+            seasonNumber: 2,
+            episodeNumber: 4,
+            durationSeconds: 3060,
+            addedOrder: 23
+        ),
+        StreamItem(
             id: "mock-series-severance-s2e5",
             sourceID: sourceID,
             kind: .series,
-            name: "Severance S02E05",
+            name: "Severance S02E05 — Trojan's Horse",
             cleanTitle: "Severance",
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
@@ -251,13 +327,13 @@ public enum MockData {
             seasonNumber: 2,
             episodeNumber: 5,
             durationSeconds: 2940,
-            addedOrder: 20
+            addedOrder: 24
         ),
         StreamItem(
             id: "mock-series-barry-s4e8",
             sourceID: sourceID,
             kind: .series,
-            name: "Barry S04E08",
+            name: "Barry S04E08 — wow",
             cleanTitle: "Barry",
             groupTitle: "HBO-MAX",
             cleanGroupTitle: "HBO-MAX",
@@ -270,13 +346,13 @@ public enum MockData {
             seasonNumber: 4,
             episodeNumber: 8,
             durationSeconds: 2100,
-            addedOrder: 21
+            addedOrder: 25
         ),
         StreamItem(
             id: "mock-series-silo-s2e1",
             sourceID: sourceID,
             kind: .series,
-            name: "Silo S02E01",
+            name: "Silo S02E01 — The Engineer",
             cleanTitle: "Silo",
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
@@ -289,13 +365,13 @@ public enum MockData {
             seasonNumber: 2,
             episodeNumber: 1,
             durationSeconds: 3120,
-            addedOrder: 22
+            addedOrder: 26
         ),
         StreamItem(
             id: "mock-series-tlou-s1e1",
             sourceID: sourceID,
             kind: .series,
-            name: "The Last of Us S01E01",
+            name: "The Last of Us S01E01 — When You're Lost in the Darkness",
             cleanTitle: "The Last of Us",
             groupTitle: "HBO-MAX",
             cleanGroupTitle: "HBO-MAX",
@@ -308,13 +384,14 @@ public enum MockData {
             seasonNumber: 1,
             episodeNumber: 1,
             durationSeconds: 4860,
-            addedOrder: 23
+            addedOrder: 27
         )
     ]
 
     public static let allCatalogItems: [StreamItem] = liveChannels + movies + seriesStreamItems
 
     public static let epgProgramsByChannel: [String: [EPGProgram]] = {
+        let now = Date()
         var result: [String: [EPGProgram]] = [:]
         for (channelID, pair) in sampleEPG {
             let programs = [pair.current, pair.next].compactMap { $0 }
@@ -322,6 +399,68 @@ public enum MockData {
                 result[channelID] = programs
             }
         }
+        result["trt1.tr", default: []].append(
+            EPGProgram(
+                id: "epg-trt-late",
+                channelTvgID: "trt1.tr",
+                title: "Gece Sineması: Anadolu Hikayeleri",
+                descriptionText: "Özel gösterim.",
+                startDate: now.addingTimeInterval(7200),
+                endDate: now.addingTimeInterval(14400)
+            )
+        )
+        result["bein1.tr", default: []].append(
+            EPGProgram(
+                id: "epg-bein-post",
+                channelTvgID: "bein1.tr",
+                title: "Maç Sonu Analizi",
+                descriptionText: "Derbi ve haftanın değerlendirmesi.",
+                startDate: now.addingTimeInterval(9000),
+                endDate: now.addingTimeInterval(14400)
+            )
+        )
+        result["ntv.tr"] = [
+            EPGProgram(
+                id: "epg-ntv-1",
+                channelTvgID: "ntv.tr",
+                title: "Günün Ekonomi Raporu",
+                descriptionText: "Piyasalarda son durum.",
+                startDate: now.addingTimeInterval(-1200),
+                endDate: now.addingTimeInterval(2400)
+            ),
+            EPGProgram(
+                id: "epg-ntv-2",
+                channelTvgID: "ntv.tr",
+                title: "Dünya Gündemi",
+                descriptionText: "Uluslararası gelişmeler.",
+                startDate: now.addingTimeInterval(2400),
+                endDate: now.addingTimeInterval(7200)
+            ),
+            EPGProgram(
+                id: "epg-ntv-3",
+                channelTvgID: "ntv.tr",
+                title: "Belgesel Kuşağı: Uzay",
+                startDate: now.addingTimeInterval(7200),
+                endDate: now.addingTimeInterval(12600)
+            )
+        ]
+        result["natgeo.tr"] = [
+            EPGProgram(
+                id: "epg-ng-1",
+                channelTvgID: "natgeo.tr",
+                title: "Cosmos: Bilinmeyen Evren",
+                descriptionText: "Derin uzay keşifleri.",
+                startDate: now.addingTimeInterval(-900),
+                endDate: now.addingTimeInterval(3600)
+            ),
+            EPGProgram(
+                id: "epg-ng-2",
+                channelTvgID: "natgeo.tr",
+                title: "Büyük Yapılar",
+                startDate: now.addingTimeInterval(3600),
+                endDate: now.addingTimeInterval(9000)
+            )
+        ]
         return result
     }()
 }

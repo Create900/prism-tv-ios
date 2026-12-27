@@ -10,69 +10,210 @@ final class PrismTVScreenshotTests: XCTestCase {
         app.launchArguments = ["-UITesting"]
         app.launch()
 
-        // 1. Live TV (Portrait)
+        // 1. Live TV (Portrait & Landscape)
         let liveHeading = app.staticTexts["Şu An Yayında"].firstMatch
         let liveChannel = app.staticTexts["TRT 1 4K"].firstMatch
         XCTAssertTrue(
             liveHeading.waitForExistence(timeout: 20) || liveChannel.waitForExistence(timeout: 5),
             "Live TV screen did not appear with mock data"
         )
-        Thread.sleep(forTimeInterval: 1.0)
-        try saveScreenshot(named: "01-live-portrait")
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "01-live-portrait",
+            landscapeName: "02-live-landscape"
+        )
 
-        // 2. Movies (Portrait)
-        tapTab(in: app, identifier: "tab_movies", label: "Filmler")
+        // 2. TV Guide / EPGGuideView (Portrait & Landscape)
+        let epgButton = app.buttons["live_epg_guide_button"].firstMatch
+        XCTAssertTrue(epgButton.waitForExistence(timeout: 10), "TV Rehberi button not found")
+        epgButton.tap()
+        let epgCloseButton = app.buttons["epg_close_button"].firstMatch
+        XCTAssertTrue(epgCloseButton.waitForExistence(timeout: 10), "EPGGuideView did not appear")
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "03-epg-portrait",
+            landscapeName: "04-epg-landscape"
+        )
+        epgCloseButton.tap()
+        XCTAssertTrue(epgButton.waitForExistence(timeout: 10), "Did not return to Live TV from EPG")
+
+        // 3. Movies (Portrait & Landscape)
+        tapTab(in: app, identifier: "tab_movies", labels: ["Filmler"])
         let heroPlayButton = app.buttons["movies_hero_play_button"].firstMatch
         XCTAssertTrue(
             heroPlayButton.waitForExistence(timeout: 15),
             "Movies screen did not load hero play button"
         )
-        Thread.sleep(forTimeInterval: 1.0)
-        try saveScreenshot(named: "02-movies-portrait")
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "05-movies-portrait",
+            landscapeName: "06-movies-landscape"
+        )
 
-        // 3. Series (Portrait)
-        tapTab(in: app, identifier: "tab_series", label: "Diziler")
+        // 4. Movie Detail (Portrait & Landscape)
+        let heroDetailButton = app.buttons["movies_hero_detail_button"].firstMatch
+        XCTAssertTrue(heroDetailButton.waitForExistence(timeout: 10), "Hero movie detail button not found")
+        heroDetailButton.tap()
+        let movieBackButton = app.buttons["movie_detail_back_button"].firstMatch
+        XCTAssertTrue(movieBackButton.waitForExistence(timeout: 10), "MovieDetailView did not appear")
+        Thread.sleep(forTimeInterval: 0.6)
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "07-movie-detail-portrait",
+            landscapeName: "08-movie-detail-landscape"
+        )
+        movieBackButton.tap()
+        XCTAssertTrue(heroPlayButton.waitForExistence(timeout: 10), "Did not return to Movies from detail")
+
+        // 5. Series (Portrait & Landscape)
+        tapTab(in: app, identifier: "tab_series", labels: ["Diziler"])
         let seriesTitle = app.staticTexts["Severance"].firstMatch
         XCTAssertTrue(
             seriesTitle.waitForExistence(timeout: 15),
             "Series screen did not load mock series"
         )
-        Thread.sleep(forTimeInterval: 1.0)
-        try saveScreenshot(named: "03-series-portrait")
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "09-series-portrait",
+            landscapeName: "10-series-landscape"
+        )
 
-        // 4. Player (Portrait)
-        tapTab(in: app, identifier: "tab_movies", label: "Filmler")
+        // 6. Series Detail (Portrait & Landscape)
+        let seriesHeroButton = app.buttons["series_hero_cta_button"].firstMatch
+        XCTAssertTrue(seriesHeroButton.waitForExistence(timeout: 10), "Series hero CTA button not found")
+        seriesHeroButton.tap()
+        let seriesBackButton = app.buttons["series_detail_back_button"].firstMatch
+        XCTAssertTrue(seriesBackButton.waitForExistence(timeout: 10), "SeriesDetailView did not appear")
+        Thread.sleep(forTimeInterval: 0.6)
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "11-series-detail-portrait",
+            landscapeName: "12-series-detail-landscape"
+        )
+        seriesBackButton.tap()
+        XCTAssertTrue(seriesTitle.waitForExistence(timeout: 10), "Did not return to Series from detail")
+
+        // 7. Archive (Portrait & Landscape with mock downloads)
+        tapTab(in: app, identifier: "tab_archive", labels: ["Arşiv"])
+        let archiveManageButton = app.buttons["Yönet"].firstMatch
+        let archiveMovie = app.staticTexts["Dune: Çöl Gezegeni Bölüm İki"].firstMatch
+        XCTAssertTrue(
+            archiveManageButton.waitForExistence(timeout: 10) || archiveMovie.waitForExistence(timeout: 5),
+            "ArchiveView did not load mock downloads"
+        )
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "13-archive-portrait",
+            landscapeName: "14-archive-landscape"
+        )
+
+        // 8. Search (Portrait & Landscape with mock query results)
+        tapTab(in: app, identifier: "tab_search", labels: ["Ara", "Search"])
+        let searchField = app.textFields["search_query_field"].firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10), "Search field not found")
+        searchField.tap()
+        searchField.typeText("Bilim\n")
+        let searchResult = app.staticTexts["Dune: Çöl Gezegeni Bölüm İki"].firstMatch
+        XCTAssertTrue(searchResult.waitForExistence(timeout: 10), "Search results did not appear")
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "15-search-portrait",
+            landscapeName: "16-search-landscape"
+        )
+
+        // 9. Settings (Portrait & Landscape)
+        tapTab(in: app, identifier: "tab_live", labels: ["Canlı"])
+        let settingsButton = app.buttons["top_settings_button"].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Settings button not found")
+        settingsButton.tap()
+        let settingsBackButton = app.buttons["settings_back_button"].firstMatch
+        XCTAssertTrue(settingsBackButton.waitForExistence(timeout: 10), "SettingsView did not appear")
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "17-settings-portrait",
+            landscapeName: "18-settings-landscape"
+        )
+        settingsBackButton.tap()
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Did not return to Live TV from Settings")
+
+        // 10. VOD Player (Portrait & Landscape)
+        tapTab(in: app, identifier: "tab_movies", labels: ["Filmler"])
         XCTAssertTrue(heroPlayButton.waitForExistence(timeout: 10))
         heroPlayButton.tap()
-
         let closePlayerButton = app.buttons["player_close_button"].firstMatch
         XCTAssertTrue(
             closePlayerButton.waitForExistence(timeout: 15),
-            "Player overlay did not appear"
+            "VOD Player overlay did not appear"
         )
-        XCUIDevice.shared.orientation = .portrait
-        Thread.sleep(forTimeInterval: 1.0)
-        try saveScreenshot(named: "04-player-portrait")
-
-        // 5. Player (Landscape)
-        XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 1.5)
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "19-vod-player-portrait",
+            landscapeName: "20-vod-player-landscape",
+            ensureOverlayElement: closePlayerButton
+        )
         if !closePlayerButton.exists {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            Thread.sleep(forTimeInterval: 0.5)
+            _ = closePlayerButton.waitForExistence(timeout: 3)
         }
-        try saveScreenshot(named: "05-player-landscape")
+        closePlayerButton.tap()
+        XCTAssertTrue(heroPlayButton.waitForExistence(timeout: 10), "Did not close VOD player")
 
-        XCUIDevice.shared.orientation = .portrait
+        // 11. Live Player with EPG bottom dock (Portrait & Landscape)
+        tapTab(in: app, identifier: "tab_live", labels: ["Canlı"])
+        let liveCard = app.buttons["live_channel_card_mock-live-trt1"].firstMatch
+        XCTAssertTrue(liveCard.waitForExistence(timeout: 10), "Mock live channel card not found")
+        liveCard.tap()
+        XCTAssertTrue(
+            closePlayerButton.waitForExistence(timeout: 15),
+            "Live Player overlay did not appear"
+        )
+        try capturePortraitAndLandscape(
+            in: app,
+            portraitName: "21-live-player-portrait",
+            landscapeName: "22-live-player-landscape",
+            ensureOverlayElement: closePlayerButton
+        )
+        if !closePlayerButton.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = closePlayerButton.waitForExistence(timeout: 3)
+        }
+        closePlayerButton.tap()
     }
 
     @MainActor
-    private func tapTab(in app: XCUIApplication, identifier: String, label: String) {
-        let candidates = [
-            app.tabBars.buttons[label].firstMatch,
-            app.buttons[identifier].firstMatch,
-            app.buttons[label].firstMatch
-        ]
+    private func capturePortraitAndLandscape(
+        in app: XCUIApplication,
+        portraitName: String,
+        landscapeName: String,
+        ensureOverlayElement: XCUIElement? = nil
+    ) throws {
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 0.9)
+        if let overlayElement = ensureOverlayElement, !overlayElement.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = overlayElement.waitForExistence(timeout: 3)
+        }
+        try saveScreenshot(named: portraitName)
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.3)
+        if let overlayElement = ensureOverlayElement, !overlayElement.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = overlayElement.waitForExistence(timeout: 3)
+        }
+        try saveScreenshot(named: landscapeName)
+
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 0.7)
+    }
+
+    @MainActor
+    private func tapTab(in app: XCUIApplication, identifier: String, labels: [String]) {
+        var candidates: [XCUIElement] = [app.buttons[identifier].firstMatch]
+        for label in labels {
+            candidates.append(app.tabBars.buttons[label].firstMatch)
+            candidates.append(app.buttons[label].firstMatch)
+        }
 
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
@@ -88,7 +229,7 @@ final class PrismTVScreenshotTests: XCTestCase {
             return
         }
 
-        XCTFail("Could not find tab '\(label)' (\(identifier))")
+        XCTFail("Could not find tab '\(labels.joined(separator: "/"))' (\(identifier))")
     }
 
     @MainActor

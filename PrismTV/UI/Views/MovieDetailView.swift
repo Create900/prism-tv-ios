@@ -88,6 +88,7 @@ public struct MovieDetailView: View {
                 }
                 .buttonStyle(PrismScaleButtonStyle())
                 .accessibilityLabel("Geri")
+                .accessibilityIdentifier("movie_detail_back_button")
 
                 Spacer()
 

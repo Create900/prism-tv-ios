@@ -67,6 +67,7 @@ public struct PrismTopOverlayBar: View {
                     }
                     .buttonStyle(PrismScaleButtonStyle())
                     .accessibilityLabel("Ayarlar")
+                    .accessibilityIdentifier("top_settings_button")
                 }
                 .padding(.horizontal, PrismSpacing.pageMargin)
                 .padding(.top, 6)

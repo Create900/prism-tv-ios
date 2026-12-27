@@ -122,10 +122,27 @@ jobs:
 
           EXPECTED=(
             "01-live-portrait.png"
-            "02-movies-portrait.png"
-            "03-series-portrait.png"
-            "04-player-portrait.png"
-            "05-player-landscape.png"
+            "02-live-landscape.png"
+            "03-epg-portrait.png"
+            "04-epg-landscape.png"
+            "05-movies-portrait.png"
+            "06-movies-landscape.png"
+            "07-movie-detail-portrait.png"
+            "08-movie-detail-landscape.png"
+            "09-series-portrait.png"
+            "10-series-landscape.png"
+            "11-series-detail-portrait.png"
+            "12-series-detail-landscape.png"
+            "13-archive-portrait.png"
+            "14-archive-landscape.png"
+            "15-search-portrait.png"
+            "16-search-landscape.png"
+            "17-settings-portrait.png"
+            "18-settings-landscape.png"
+            "19-vod-player-portrait.png"
+            "20-vod-player-landscape.png"
+            "21-live-player-portrait.png"
+            "22-live-player-landscape.png"
           )
 
           MISSING=0
@@ -155,10 +172,27 @@ jobs:
                       if os.path.isfile(src):
                           for target in [
                               "01-live-portrait.png",
-                              "02-movies-portrait.png",
-                              "03-series-portrait.png",
-                              "04-player-portrait.png",
-                              "05-player-landscape.png",
+                              "02-live-landscape.png",
+                              "03-epg-portrait.png",
+                              "04-epg-landscape.png",
+                              "05-movies-portrait.png",
+                              "06-movies-landscape.png",
+                              "07-movie-detail-portrait.png",
+                              "08-movie-detail-landscape.png",
+                              "09-series-portrait.png",
+                              "10-series-landscape.png",
+                              "11-series-detail-portrait.png",
+                              "12-series-detail-landscape.png",
+                              "13-archive-portrait.png",
+                              "14-archive-landscape.png",
+                              "15-search-portrait.png",
+                              "16-search-landscape.png",
+                              "17-settings-portrait.png",
+                              "18-settings-landscape.png",
+                              "19-vod-player-portrait.png",
+                              "20-vod-player-landscape.png",
+                              "21-live-player-portrait.png",
+                              "22-live-player-landscape.png",
                           ]:
                               stem = target.replace(".png", "")
                               if stem in suggested or stem in exported:

@@ -126,6 +126,61 @@ final class AppContainer {
                 durationSeconds: 10140
             )
             context.insert(demoProgress)
+            let demoDownloads: [OfflineDownloadRecord] = [
+                OfflineDownloadRecord(
+                    streamID: "mock-movie-dune2",
+                    sourceID: MockData.sourceID,
+                    kind: .movie,
+                    title: "Dune: Çöl Gezegeni Bölüm İki",
+                    sourceURLString: "https://example.invalid/movie/dune2.mkv",
+                    localRelativePath: "mock_dune2.mkv",
+                    fileSizeBytes: 4_820_000_000,
+                    progress: 1.0,
+                    state: .completed
+                ),
+                OfflineDownloadRecord(
+                    streamID: "mock-movie-oppenheimer",
+                    sourceID: MockData.sourceID,
+                    kind: .movie,
+                    title: "Oppenheimer",
+                    sourceURLString: "https://example.invalid/movie/oppenheimer.mkv",
+                    localRelativePath: "mock_oppenheimer.mkv",
+                    fileSizeBytes: 3_650_000_000,
+                    progress: 1.0,
+                    state: .completed
+                ),
+                OfflineDownloadRecord(
+                    streamID: "mock-series-severance-s2e4",
+                    sourceID: MockData.sourceID,
+                    kind: .series,
+                    seriesKey: "\(MockData.sourceID)_ser_severance",
+                    seasonNumber: 2,
+                    episodeNumber: 4,
+                    title: "Severance — 4. Bölüm: Woe's Hollow",
+                    sourceURLString: "https://example.invalid/series/severance_s02e04.mkv",
+                    localRelativePath: "mock_sev_s2e4.mkv",
+                    fileSizeBytes: 1_450_000_000,
+                    progress: 1.0,
+                    state: .completed
+                ),
+                OfflineDownloadRecord(
+                    streamID: "mock-series-severance-s2e5",
+                    sourceID: MockData.sourceID,
+                    kind: .series,
+                    seriesKey: "\(MockData.sourceID)_ser_severance",
+                    seasonNumber: 2,
+                    episodeNumber: 5,
+                    title: "Severance — 5. Bölüm: Trojan's Horse",
+                    sourceURLString: "https://example.invalid/series/severance_s02e05.mkv",
+                    localRelativePath: "mock_sev_s2e5.mkv",
+                    fileSizeBytes: 1_520_000_000,
+                    progress: 1.0,
+                    state: .completed
+                )
+            ]
+            for download in demoDownloads {
+                context.insert(download)
+            }
             try? context.save()
         }
         #endif

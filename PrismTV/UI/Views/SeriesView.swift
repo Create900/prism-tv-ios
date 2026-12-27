@@ -163,6 +163,7 @@ public struct SeriesView: View {
                         .background(Capsule().fill(Color.white))
                     }
                     .buttonStyle(PrismScaleButtonStyle())
+                    .accessibilityIdentifier("series_hero_cta_button")
 
                     let isFav = viewModel.isFavorite(series.id)
                     Button {

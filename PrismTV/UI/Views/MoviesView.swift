@@ -202,6 +202,7 @@ public struct MoviesView: View {
                     .shadow(color: .black.opacity(0.65), radius: 26, y: 12)
                 }
                 .buttonStyle(PrismScaleButtonStyle())
+                .accessibilityIdentifier("movies_hero_detail_button")
 
                 VStack(spacing: 6) {
                     Text(item.cleanTitle)

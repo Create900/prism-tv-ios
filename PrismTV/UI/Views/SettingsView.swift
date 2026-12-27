@@ -204,6 +204,7 @@ public struct SettingsView: View {
             }
             .buttonStyle(PrismScaleButtonStyle())
             .accessibilityLabel("Geri")
+            .accessibilityIdentifier("settings_back_button")
 
             Text("Ayarlar")
                 .font(PrismTypography.headlineMedium)

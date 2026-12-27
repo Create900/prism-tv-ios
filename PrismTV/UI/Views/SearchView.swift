@@ -125,7 +125,10 @@ public struct SearchView: View {
             .focused($isSearchFocused)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .submitLabel(.search)
+            .accessibilityIdentifier("search_query_field")
             .onSubmit {
+                isSearchFocused = false
                 viewModel.recordSearchHistory(trimmedQuery)
             }
 

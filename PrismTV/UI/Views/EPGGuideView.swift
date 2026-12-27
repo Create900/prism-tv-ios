@@ -105,6 +105,7 @@ public struct EPGGuideView: View {
                         dismiss()
                     }
                     .foregroundStyle(PrismColors.primaryAccent)
+                    .accessibilityIdentifier("epg_close_button")
                 }
             }
         }

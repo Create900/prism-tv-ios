@@ -80,6 +80,7 @@ public struct SeriesDetailView: View {
                 }
                 .buttonStyle(PrismScaleButtonStyle())
                 .accessibilityLabel("Geri")
+                .accessibilityIdentifier("series_detail_back_button")
 
                 Spacer()
 

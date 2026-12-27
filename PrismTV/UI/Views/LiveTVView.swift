@@ -105,6 +105,7 @@ public struct LiveTVView: View {
                         .prismGlass(in: Capsule(), interactive: true)
                 }
                 .buttonStyle(PrismScaleButtonStyle())
+                .accessibilityIdentifier("live_epg_guide_button")
                 .padding(.trailing, PrismSpacing.pageMargin)
             }
 
@@ -172,6 +173,7 @@ public struct LiveTVView: View {
                             .prismGlass(in: Capsule(), interactive: true)
                     }
                     .buttonStyle(PrismScaleButtonStyle())
+                    .accessibilityIdentifier("live_epg_guide_button")
                     .padding(.trailing, PrismSpacing.pageMargin)
                 }
             }
@@ -186,6 +188,7 @@ public struct LiveTVView: View {
                             nowOnAirCard(channel: channel, epg: epg)
                         }
                         .buttonStyle(PrismScaleButtonStyle())
+                        .accessibilityIdentifier("live_channel_card_\(channel.id)")
                     }
                 }
                 .padding(.horizontal, PrismSpacing.pageMargin)

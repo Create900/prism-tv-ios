@@ -171,6 +171,7 @@ public struct MainTabView<ArchiveContent: View, SearchContent: View>: View {
                     }
                     .buttonStyle(PrismScaleButtonStyle())
                     .accessibilityLabel("Ara")
+                    .accessibilityIdentifier("tab_search")
                 }
                 .padding(.horizontal, PrismSpacing.pageMargin)
                 .padding(.bottom, 10)
