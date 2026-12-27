@@ -68,21 +68,26 @@ final class PrismTVScreenshotTests: XCTestCase {
 
     @MainActor
     private func tapTab(in app: XCUIApplication, identifier: String, label: String) {
-        let byIdentifier = app.buttons[identifier].firstMatch
-        if byIdentifier.waitForExistence(timeout: 5) {
-            byIdentifier.tap()
+        let candidates = [
+            app.tabBars.buttons[label].firstMatch,
+            app.buttons[identifier].firstMatch,
+            app.buttons[label].firstMatch
+        ]
+
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            for candidate in candidates where candidate.exists && candidate.isHittable {
+                candidate.tap()
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+
+        for candidate in candidates where candidate.exists {
+            candidate.tap()
             return
         }
-        let inTabBar = app.tabBars.buttons[label].firstMatch
-        if inTabBar.waitForExistence(timeout: 5) {
-            inTabBar.tap()
-            return
-        }
-        let byLabel = app.buttons[label].firstMatch
-        if byLabel.waitForExistence(timeout: 5) {
-            byLabel.tap()
-            return
-        }
+
         XCTFail("Could not find tab '\(label)' (\(identifier))")
     }
 
