@@ -107,6 +107,7 @@ jobs:
           xcrun simctl bootstatus "$SIM_UDID" -b
 
           export TEST_RUNNER_SCREENSHOT_OUTPUT_DIR="$(pwd)/build/screenshots"
+          TEST_EXIT=0
           xcodebuild \
             -project PrismTV.xcodeproj \
             -scheme PrismTV \
@@ -118,7 +119,7 @@ jobs:
             -resultBundlePath build/UITests.xcresult \
             -only-testing:PrismTVUITests \
             CODE_SIGNING_ALLOWED=NO \
-            test
+            test || TEST_EXIT=$?
 
           EXPECTED=(
             "01-live-portrait.png"
@@ -211,12 +212,18 @@ jobs:
           ls -lh build/screenshots/
           sips -g pixelWidth -g pixelHeight build/screenshots/*.png
 
+          if [ "$TEST_EXIT" -ne 0 ]; then
+            echo "xcodebuild test exited with code $TEST_EXIT"
+            exit "$TEST_EXIT"
+          fi
+
       - name: Upload Screenshots
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: PrismTV-screenshots
           path: build/screenshots/*.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
 
   build-and-package:

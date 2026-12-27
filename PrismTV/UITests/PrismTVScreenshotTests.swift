@@ -69,7 +69,7 @@ final class PrismTVScreenshotTests: XCTestCase {
             } else {
                 tapTab(in: app, identifier: "tab_movies", labels: ["Filmler"])
             }
-            XCTAssertTrue(heroPlayButton.waitForExistence(timeout: 10), "Did not return to Movies from detail")
+            assertExists(heroPlayButton, timeout: 10, message: "Did not return to Movies from detail", in: app)
         }
 
         // 5. Series (Portrait & Landscape)
@@ -104,7 +104,7 @@ final class PrismTVScreenshotTests: XCTestCase {
             } else {
                 tapTab(in: app, identifier: "tab_series", labels: ["Diziler"])
             }
-            XCTAssertTrue(seriesTitle.waitForExistence(timeout: 10), "Did not return to Series from detail")
+            assertExists(seriesTitle, timeout: 10, message: "Did not return to Series from detail", in: app)
         }
 
         // 7. Archive (Portrait & Landscape with mock downloads)
@@ -122,13 +122,13 @@ final class PrismTVScreenshotTests: XCTestCase {
         )
 
         // 8. Search (Portrait & Landscape with mock query results)
-        tapTab(in: app, identifier: "tab_search", labels: ["Ara", "Search"])
+        tapTab(in: app, identifier: "tab_search", labels: ["Ara", "Search", "magnifyingglass"])
         let searchField = app.textFields["search_query_field"].firstMatch
-        XCTAssertTrue(searchField.waitForExistence(timeout: 10), "Search field not found")
+        assertExists(searchField, timeout: 10, message: "Search field not found", in: app)
         searchField.tap()
         searchField.typeText("Bilim\n")
         let searchResult = app.staticTexts["Dune: Çöl Gezegeni Bölüm İki"].firstMatch
-        XCTAssertTrue(searchResult.waitForExistence(timeout: 10), "Search results did not appear")
+        assertExists(searchResult, timeout: 10, message: "Search results did not appear", in: app)
         try capturePortraitAndLandscape(
             in: app,
             portraitName: "15-search-portrait",
@@ -154,7 +154,7 @@ final class PrismTVScreenshotTests: XCTestCase {
             } else {
                 tapTab(in: app, identifier: "tab_live", labels: ["Canlı"])
             }
-            XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Did not return to Live TV from Settings")
+            assertExists(settingsButton, timeout: 10, message: "Did not return to Live TV from Settings", in: app)
         }
 
         // 10. VOD Player (Portrait & Landscape)
@@ -226,6 +226,19 @@ final class PrismTVScreenshotTests: XCTestCase {
 
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 0.7)
+    }
+
+    @MainActor
+    private func assertExists(
+        _ element: XCUIElement,
+        timeout: TimeInterval,
+        message: String,
+        in app: XCUIApplication
+    ) {
+        if !element.waitForExistence(timeout: timeout) {
+            print("UI_TEST_DEBUG_HIERARCHY:\n\(app.debugDescription)")
+            XCTFail(message)
+        }
     }
 
     @MainActor

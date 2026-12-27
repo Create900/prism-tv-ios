@@ -9,6 +9,7 @@ public struct MovieDetailView: View {
     private let onPlayMovie: (StreamItem, Double) -> Void
     private let onSelectSimilar: (StreamItem) -> Void
     private let onSelectActor: (TMDBCastMember) -> Void
+    private let onBack: (() -> Void)?
 
     public init(
         movie: StreamItem,
@@ -16,13 +17,15 @@ public struct MovieDetailView: View {
         downloadManager: OfflineDownloadManager,
         onPlayMovie: @escaping (StreamItem, Double) -> Void,
         onSelectSimilar: @escaping (StreamItem) -> Void,
-        onSelectActor: @escaping (TMDBCastMember) -> Void = { _ in }
+        onSelectActor: @escaping (TMDBCastMember) -> Void = { _ in },
+        onBack: (() -> Void)? = nil
     ) {
         self.initialMovie = movie
         _viewModel = State(initialValue: DetailViewModel(repository: repository, downloadManager: downloadManager))
         self.onPlayMovie = onPlayMovie
         self.onSelectSimilar = onSelectSimilar
         self.onSelectActor = onSelectActor
+        self.onBack = onBack
     }
 
     private var activeMovie: StreamItem {
@@ -61,6 +64,7 @@ public struct MovieDetailView: View {
             }
 
             topFloatingNavigationBar
+                .zIndex(10)
         }
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
@@ -79,7 +83,11 @@ public struct MovieDetailView: View {
         PrismGlassGroup(spacing: 10) {
             HStack {
                 Button {
-                    dismiss()
+                    if let onBack {
+                        onBack()
+                    } else {
+                        dismiss()
+                    }
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))

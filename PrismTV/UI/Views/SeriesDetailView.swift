@@ -9,6 +9,7 @@ public struct SeriesDetailView: View {
     private let sourceID: String
     private let onPlayEpisode: (EpisodeItem, SeriesSummary, [EpisodeItem], Double) -> Void
     private let onSelectActor: (TMDBCastMember) -> Void
+    private let onBack: (() -> Void)?
 
     public init(
         series: SeriesSummary,
@@ -16,13 +17,15 @@ public struct SeriesDetailView: View {
         repository: PlaylistRepository,
         downloadManager: OfflineDownloadManager,
         onPlayEpisode: @escaping (EpisodeItem, SeriesSummary, [EpisodeItem], Double) -> Void,
-        onSelectActor: @escaping (TMDBCastMember) -> Void = { _ in }
+        onSelectActor: @escaping (TMDBCastMember) -> Void = { _ in },
+        onBack: (() -> Void)? = nil
     ) {
         self.series = series
         self.sourceID = sourceID
         _viewModel = State(initialValue: DetailViewModel(repository: repository, downloadManager: downloadManager))
         self.onPlayEpisode = onPlayEpisode
         self.onSelectActor = onSelectActor
+        self.onBack = onBack
     }
 
     public var body: some View {
@@ -55,6 +58,7 @@ public struct SeriesDetailView: View {
             }
 
             topBar
+                .zIndex(10)
         }
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
@@ -71,7 +75,11 @@ public struct SeriesDetailView: View {
         PrismGlassGroup(spacing: 10) {
             HStack {
                 Button {
-                    dismiss()
+                    if let onBack {
+                        onBack()
+                    } else {
+                        dismiss()
+                    }
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))

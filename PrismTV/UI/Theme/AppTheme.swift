@@ -95,7 +95,7 @@ public struct PrismGlassModifier<S: InsettableShape>: ViewModifier {
             if #available(iOS 26.0, *) {
                 content
                     .glassEffect(
-                        interactive ? .regular.interactive() : .regular,
+                        .regular,
                         in: shape
                     )
             } else {

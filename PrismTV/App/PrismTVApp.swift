@@ -663,6 +663,11 @@ public struct PrismTVApp: App {
                         },
                         onSelectActor: { actor in
                             navPath.append(PrismRoute.actorFilmography(actor))
+                        },
+                        onBack: {
+                            if !navPath.isEmpty {
+                                navPath.removeLast()
+                            }
                         }
                     )
                 case .seriesDetail(let series):
@@ -682,6 +687,11 @@ public struct PrismTVApp: App {
                         },
                         onSelectActor: { actor in
                             navPath.append(PrismRoute.actorFilmography(actor))
+                        },
+                        onBack: {
+                            if !navPath.isEmpty {
+                                navPath.removeLast()
+                            }
                         }
                     )
                 case .actorFilmography(let actor):
@@ -704,6 +714,11 @@ public struct PrismTVApp: App {
                         notificationService: container.notificationService,
                         onChildLockAuthenticated: {
                             isBiometricUnlocked = true
+                        },
+                        onBack: {
+                            if !navPath.isEmpty {
+                                navPath.removeLast()
+                            }
                         }
                     ) {
                         Task {

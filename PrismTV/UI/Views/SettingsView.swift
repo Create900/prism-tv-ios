@@ -41,6 +41,7 @@ public struct SettingsView: View {
     @State private var lastAutoBackupDate: Date? = BackupService.lastAutoBackupDate
 
     private let onChildLockAuthenticated: @MainActor @Sendable () -> Void
+    private let onBack: (() -> Void)?
     private let onSourceUpdated: @MainActor @Sendable () -> Void
 
     public init(
@@ -50,6 +51,7 @@ public struct SettingsView: View {
         backupService: BackupService,
         notificationService: LocalNotificationService,
         onChildLockAuthenticated: @escaping @MainActor @Sendable () -> Void = {},
+        onBack: (() -> Void)? = nil,
         onSourceUpdated: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.playlistVM = playlistVM
@@ -58,6 +60,7 @@ public struct SettingsView: View {
         self.backupService = backupService
         self.notificationService = notificationService
         self.onChildLockAuthenticated = onChildLockAuthenticated
+        self.onBack = onBack
         self.onSourceUpdated = onSourceUpdated
     }
 
@@ -84,6 +87,7 @@ public struct SettingsView: View {
             }
 
             topBar
+                .zIndex(10)
 
             if playlistVM.isImporting && !isAddSourceSheetOpen {
                 CatalogImportPopupView(viewModel: playlistVM)
@@ -195,7 +199,11 @@ public struct SettingsView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button {
-                dismiss()
+                if let onBack {
+                    onBack()
+                } else {
+                    dismiss()
+                }
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
