@@ -119,33 +119,37 @@ public struct SeriesDetailView: View {
 
     private var seriesHeroHeader: some View {
         ZStack(alignment: .bottomLeading) {
-            ZStack {
-                if let art = viewModel.tmdbEnrichment?.backdropURL ?? series.backdropURL ?? series.posterURL,
-                   let url = URL(string: art), !art.isEmpty {
-                    CachedAsyncImage(url: url) { image in
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    } placeholder: {
-                        heroFallback
-                    }
-                } else {
-                    heroFallback
-                }
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: isLandscapeCompact ? 196 : 340)
+                .background {
+                    ZStack {
+                        if let art = viewModel.tmdbEnrichment?.backdropURL ?? series.backdropURL ?? series.posterURL,
+                           let url = URL(string: art), !art.isEmpty {
+                            CachedAsyncImage(url: url) { image in
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                            } placeholder: {
+                                heroFallback
+                            }
+                        } else {
+                            heroFallback
+                        }
 
-                LinearGradient(
-                    colors: [
-                        PrismColors.oledBlack.opacity(0.24),
-                        PrismColors.oledBlack.opacity(0.40),
-                        PrismColors.oledBlack.opacity(0.92),
-                        PrismColors.oledBlack
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .frame(height: isLandscapeCompact ? 196 : 340)
-            .clipped()
+                        LinearGradient(
+                            colors: [
+                                PrismColors.oledBlack.opacity(0.24),
+                                PrismColors.oledBlack.opacity(0.40),
+                                PrismColors.oledBlack.opacity(0.92),
+                                PrismColors.oledBlack
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                }
+                .clipped()
 
             VStack(alignment: .leading, spacing: 7) {
                 Text(series.title)

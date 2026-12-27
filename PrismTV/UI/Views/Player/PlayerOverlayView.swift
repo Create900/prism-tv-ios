@@ -48,18 +48,21 @@ public struct PlayerOverlayView: View {
                        let art = viewModel.currentItem?.backdropURL ?? viewModel.currentItem?.logoURL,
                        let url = URL(string: art),
                        !art.isEmpty {
-                        ZStack {
-                            CachedAsyncImage(url: url) { image in
-                                image
-                                    .resizable()
-                                    .scaledToFill()
-                            } placeholder: {
-                                Color.clear
+                        Color.clear
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background {
+                                CachedAsyncImage(url: url) { image in
+                                    image
+                                        .resizable()
+                                        .scaledToFill()
+                                } placeholder: {
+                                    Color.clear
+                                }
                             }
-                            Color.black.opacity(0.18)
-                        }
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
+                            .overlay(Color.black.opacity(0.18))
+                            .clipped()
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
                     }
                     #endif
                 }

@@ -102,32 +102,36 @@ public struct SeriesView: View {
 
     private func episodeFirstHero(_ series: SeriesSummary) -> some View {
         ZStack(alignment: .bottomLeading) {
-            ZStack {
-                if let art = series.backdropURL ?? series.posterURL, let url = URL(string: art), !art.isEmpty {
-                    CachedAsyncImage(url: url) { image in
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    } placeholder: {
-                        heroFallbackGradient
-                    }
-                } else {
-                    heroFallbackGradient
-                }
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: isLandscapeCompact ? 224 : 360)
+                .background {
+                    ZStack {
+                        if let art = series.backdropURL ?? series.posterURL, let url = URL(string: art), !art.isEmpty {
+                            CachedAsyncImage(url: url) { image in
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                            } placeholder: {
+                                heroFallbackGradient
+                            }
+                        } else {
+                            heroFallbackGradient
+                        }
 
-                LinearGradient(
-                    colors: [
-                        PrismColors.oledBlack.opacity(0.28),
-                        PrismColors.oledBlack.opacity(0.45),
-                        PrismColors.oledBlack.opacity(0.88),
-                        PrismColors.oledBlack
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .frame(height: isLandscapeCompact ? 224 : 360)
-            .clipped()
+                        LinearGradient(
+                            colors: [
+                                PrismColors.oledBlack.opacity(0.28),
+                                PrismColors.oledBlack.opacity(0.45),
+                                PrismColors.oledBlack.opacity(0.88),
+                                PrismColors.oledBlack
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                }
+                .clipped()
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(series.title)

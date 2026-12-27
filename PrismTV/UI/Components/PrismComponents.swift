@@ -150,20 +150,20 @@ public struct PrismPosterArtwork: View {
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
-        ZStack {
-            fallbackView
-
-            if let urlString, let url = URL(string: urlString), !urlString.isEmpty {
-                CachedAsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .scaledToFill()
-                } placeholder: {
-                    fallbackView
+        fallbackView
+            .overlay {
+                if let urlString, let url = URL(string: urlString), !urlString.isEmpty {
+                    CachedAsyncImage(url: url) { image in
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    } placeholder: {
+                        Color.clear
+                    }
                 }
             }
-        }
-        .clipShape(shape)
+            .clipped()
+            .clipShape(shape)
         .overlay(
             shape.strokeBorder(
                 LinearGradient(

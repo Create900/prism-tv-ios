@@ -149,33 +149,37 @@ public struct MovieDetailView: View {
 
     private func heroHeader(_ item: StreamItem) -> some View {
         ZStack(alignment: .bottom) {
-            ZStack {
-                if let art = viewModel.tmdbEnrichment?.backdropURL ?? item.backdropURL ?? item.logoURL,
-                   let url = URL(string: art), !art.isEmpty {
-                    CachedAsyncImage(url: url) { image in
-                        image
-                            .resizable()
-                            .scaledToFill()
-                    } placeholder: {
-                        fallbackHeroAura
-                    }
-                } else {
-                    fallbackHeroAura
-                }
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: isLandscapeCompact ? 196 : 360)
+                .background {
+                    ZStack {
+                        if let art = viewModel.tmdbEnrichment?.backdropURL ?? item.backdropURL ?? item.logoURL,
+                           let url = URL(string: art), !art.isEmpty {
+                            CachedAsyncImage(url: url) { image in
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                            } placeholder: {
+                                fallbackHeroAura
+                            }
+                        } else {
+                            fallbackHeroAura
+                        }
 
-                LinearGradient(
-                    colors: [
-                        PrismColors.oledBlack.opacity(0.25),
-                        PrismColors.oledBlack.opacity(0.35),
-                        PrismColors.oledBlack.opacity(0.92),
-                        PrismColors.oledBlack
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .frame(height: isLandscapeCompact ? 196 : 360)
-            .clipped()
+                        LinearGradient(
+                            colors: [
+                                PrismColors.oledBlack.opacity(0.25),
+                                PrismColors.oledBlack.opacity(0.35),
+                                PrismColors.oledBlack.opacity(0.92),
+                                PrismColors.oledBlack
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                }
+                .clipped()
 
             VStack(spacing: 8) {
                 Text(item.cleanTitle)

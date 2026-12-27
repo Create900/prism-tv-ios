@@ -141,7 +141,7 @@ public struct MoviesView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: isLandscapeCompact ? 248 : 464)
+            .frame(height: isLandscapeCompact ? 256 : 464)
 
             if heroMovies.count > 1 {
                 HStack(spacing: 6) {
@@ -163,17 +163,17 @@ public struct MoviesView: View {
 
             if isLandscapeCompact {
                 HStack(alignment: .center, spacing: 20) {
-                    heroPosterButton(for: item, width: 130, height: 194, cornerRadius: PrismRadii.md)
+                    heroPosterButton(for: item, width: 112, height: 168, cornerRadius: PrismRadii.md)
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 8) {
                         heroInfoBlock(for: item, alignment: .leading)
                         heroPlayButton(for: item)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 28)
-                .padding(.top, 46)
-                .padding(.bottom, 10)
+                .padding(.top, 42)
+                .padding(.bottom, 8)
             } else {
                 VStack(spacing: 10) {
                     heroPosterButton(for: item, width: 184, height: 274, cornerRadius: PrismRadii.lg)
@@ -188,38 +188,42 @@ public struct MoviesView: View {
     }
 
     private func heroBackdropAura(for item: StreamItem) -> some View {
-        ZStack {
-            if let art = item.backdropURL ?? item.logoURL, let url = URL(string: art), !art.isEmpty {
-                CachedAsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .scaledToFill()
-                        .blur(radius: 42)
-                        .opacity(0.46)
-                } placeholder: {
-                    Color.clear
-                }
-            } else {
-                RadialGradient(
-                    colors: [PrismColors.editorialAmber.opacity(0.26), PrismColors.primaryContainer.opacity(0.14), .clear],
-                    center: .top,
-                    startRadius: 20,
-                    endRadius: 340
-                )
-            }
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                ZStack {
+                    if let art = item.backdropURL ?? item.logoURL, let url = URL(string: art), !art.isEmpty {
+                        CachedAsyncImage(url: url) { image in
+                            image
+                                .resizable()
+                                .scaledToFill()
+                                .blur(radius: 42)
+                                .opacity(0.46)
+                        } placeholder: {
+                            Color.clear
+                        }
+                    } else {
+                        RadialGradient(
+                            colors: [PrismColors.editorialAmber.opacity(0.26), PrismColors.primaryContainer.opacity(0.14), .clear],
+                            center: .top,
+                            startRadius: 20,
+                            endRadius: 340
+                        )
+                    }
 
-            LinearGradient(
-                colors: [
-                    PrismColors.oledBlack.opacity(0.22),
-                    PrismColors.oledBlack.opacity(0.58),
-                    PrismColors.oledBlack
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .clipped()
-        .ignoresSafeArea(edges: .top)
+                    LinearGradient(
+                        colors: [
+                            PrismColors.oledBlack.opacity(0.22),
+                            PrismColors.oledBlack.opacity(0.58),
+                            PrismColors.oledBlack
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            }
+            .clipped()
+            .ignoresSafeArea(edges: .top)
     }
 
     private func heroPosterButton(for item: StreamItem, width: CGFloat, height: CGFloat, cornerRadius: CGFloat) -> some View {
@@ -258,7 +262,7 @@ public struct MoviesView: View {
                     .font(PrismTypography.bodyMedium)
                     .foregroundStyle(PrismColors.textSecondary.opacity(0.85))
                     .multilineTextAlignment(textAlignment)
-                    .lineLimit(2)
+                    .lineLimit(isLandscapeCompact ? 1 : 2)
             }
         }
     }
