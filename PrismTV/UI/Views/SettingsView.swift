@@ -402,6 +402,8 @@ public struct SettingsView: View {
                         Text(pref.displayName).tag(pref.rawValue)
                     }
                 }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .tint(PrismColors.textSecondary)
             }
             .padding(.horizontal, 14)
@@ -436,6 +438,8 @@ public struct SettingsView: View {
                         Text(preset.title).tag(preset)
                     }
                 }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .tint(PrismColors.textSecondary)
                 .onChange(of: selectedUserAgentPreset) { _, newPreset in
                     NetworkConfig.setPreset(newPreset, customValue: customUserAgentInput)

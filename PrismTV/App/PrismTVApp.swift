@@ -117,15 +117,38 @@ final class AppContainer {
                 seriesCount: MockData.seriesList.count
             )
             context.insert(demoSource)
-            let demoProgress = WatchProgressRecord(
-                streamID: "mock-movie-interstellar",
-                sourceID: MockData.sourceID,
-                kind: .movie,
-                title: "Interstellar",
-                positionSeconds: 3720,
-                durationSeconds: 10140
-            )
-            context.insert(demoProgress)
+            let demoProgressRecords: [WatchProgressRecord] = [
+                WatchProgressRecord(
+                    streamID: "mock-movie-interstellar",
+                    sourceID: MockData.sourceID,
+                    kind: .movie,
+                    title: "Interstellar",
+                    positionSeconds: 3720,
+                    durationSeconds: 10140
+                ),
+                WatchProgressRecord(
+                    streamID: "mock-movie-oppenheimer",
+                    sourceID: MockData.sourceID,
+                    kind: .movie,
+                    title: "Oppenheimer",
+                    positionSeconds: 6900,
+                    durationSeconds: 10800
+                ),
+                WatchProgressRecord(
+                    streamID: "mock-series-barry-s4e8",
+                    sourceID: MockData.sourceID,
+                    kind: .series,
+                    seriesKey: "\(MockData.sourceID)_ser_barry",
+                    seasonNumber: 4,
+                    episodeNumber: 8,
+                    title: "wow · Barry",
+                    positionSeconds: 660,
+                    durationSeconds: 2100
+                )
+            ]
+            for progress in demoProgressRecords {
+                context.insert(progress)
+            }
             let demoDownloads: [OfflineDownloadRecord] = [
                 OfflineDownloadRecord(
                     streamID: "mock-movie-dune2",
@@ -146,6 +169,17 @@ final class AppContainer {
                     sourceURLString: "https://example.invalid/movie/oppenheimer.mkv",
                     localRelativePath: "mock_oppenheimer.mkv",
                     fileSizeBytes: 3_650_000_000,
+                    progress: 1.0,
+                    state: .completed
+                ),
+                OfflineDownloadRecord(
+                    streamID: "mock-movie-br2049",
+                    sourceID: MockData.sourceID,
+                    kind: .movie,
+                    title: "Blade Runner 2049",
+                    sourceURLString: "https://example.invalid/movie/br2049.mkv",
+                    localRelativePath: "mock_br2049.mkv",
+                    fileSizeBytes: 4_120_000_000,
                     progress: 1.0,
                     state: .completed
                 ),
@@ -174,6 +208,20 @@ final class AppContainer {
                     sourceURLString: "https://example.invalid/series/severance_s02e05.mkv",
                     localRelativePath: "mock_sev_s2e5.mkv",
                     fileSizeBytes: 1_520_000_000,
+                    progress: 1.0,
+                    state: .completed
+                ),
+                OfflineDownloadRecord(
+                    streamID: "mock-series-silo-s2e1",
+                    sourceID: MockData.sourceID,
+                    kind: .series,
+                    seriesKey: "\(MockData.sourceID)_ser_silo",
+                    seasonNumber: 2,
+                    episodeNumber: 1,
+                    title: "Silo — 1. Bölüm: The Engineer",
+                    sourceURLString: "https://example.invalid/series/silo_s02e01.mkv",
+                    localRelativePath: "mock_silo_s2e1.mkv",
+                    fileSizeBytes: 1_280_000_000,
                     progress: 1.0,
                     state: .completed
                 )

@@ -174,8 +174,8 @@ public struct AmbientAuraBackground: View {
 
             RadialGradient(
                 colors: [
-                    tint.opacity(0.28),
-                    tint.opacity(0.10),
+                    tint.opacity(0.09),
+                    tint.opacity(0.025),
                     PrismColors.oledBlack.opacity(0)
                 ],
                 center: .top,

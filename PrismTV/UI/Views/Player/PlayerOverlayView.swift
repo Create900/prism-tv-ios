@@ -4,7 +4,13 @@ import UIKit
 #endif
 
 public struct PlayerOverlayView: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Bindable private var viewModel: PlayerViewModel
+
+    private var isCompactPortrait: Bool {
+        horizontalSizeClass == .compact && verticalSizeClass == .regular
+    }
     @State private var scrubFraction: Double?
     @State private var hudMeterIcon: String?
     @State private var hudMeterValue: Double = 0
@@ -315,6 +321,7 @@ public struct PlayerOverlayView: View {
                         Text(tech)
                             .font(PrismTypography.monoBadge)
                             .foregroundStyle(PrismColors.textSecondary)
+                            .lineLimit(1)
                     }
                 }
 
@@ -439,28 +446,35 @@ public struct PlayerOverlayView: View {
                     .foregroundStyle(PrismColors.textSecondary)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: isCompactPortrait ? 6 : 10) {
                 Button {
                     viewModel.isTrackSheetOpen = true
                 } label: {
-                    Label("Ses & Altyazı · \(activeLanguageLabel)", systemImage: "captions.bubble")
-                        .font(PrismTypography.labelMedium)
-                        .foregroundStyle(PrismColors.textPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(Color.white.opacity(0.10)))
+                    Label(
+                        isCompactPortrait ? "Ses & Altyazı" : "Ses & Altyazı · \(activeLanguageLabel)",
+                        systemImage: "captions.bubble"
+                    )
+                    .font(PrismTypography.labelMedium)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(PrismColors.textPrimary)
+                    .padding(.horizontal, isCompactPortrait ? 9 : 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.white.opacity(0.10)))
                 }
                 .buttonStyle(PrismScaleButtonStyle())
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 Button {
                     viewModel.cyclePlaybackRate()
                 } label: {
                     Text(String(format: "%.2gx", snap.playbackRate))
                         .font(PrismTypography.monoBadge)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(PrismColors.textPrimary)
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, isCompactPortrait ? 8 : 11)
                         .padding(.vertical, 6)
                         .background(Capsule().fill(Color.white.opacity(0.10)))
                 }
@@ -474,9 +488,11 @@ public struct PlayerOverlayView: View {
                             .font(.system(size: 11, weight: .semibold))
                         Text(snap.aspectMode.displayName)
                             .font(PrismTypography.labelMedium)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(PrismColors.textPrimary)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, isCompactPortrait ? 8 : 11)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.white.opacity(0.10)))
                 }
@@ -487,8 +503,10 @@ public struct PlayerOverlayView: View {
                 } label: {
                     Label(viewModel.episodesQueue.isEmpty ? "Bilgi" : "Bölümler", systemImage: "info.circle")
                         .font(PrismTypography.labelMedium)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(PrismColors.textPrimary)
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, isCompactPortrait ? 8 : 11)
                         .padding(.vertical, 6)
                         .background(Capsule().fill(Color.white.opacity(0.10)))
                 }
@@ -500,6 +518,8 @@ public struct PlayerOverlayView: View {
                     } label: {
                         Label("Sonraki Bölüm", systemImage: "forward.end.fill")
                             .font(PrismTypography.labelMedium)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(PrismColors.oledBlack)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -563,6 +583,7 @@ public struct PlayerOverlayView: View {
                                 if let badge = item.quality.badgeText {
                                     Text(badge)
                                         .font(PrismTypography.monoBadge)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .foregroundStyle(PrismColors.primaryAccent)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 1)
@@ -581,37 +602,86 @@ public struct PlayerOverlayView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .prismGlass(in: Capsule(), interactive: true)
+                    .layoutPriority(1)
                 }
 
                 Spacer(minLength: 8)
 
-                HStack(spacing: 4) {
-                    if snap.isPiPPossible {
-                        capsuleBarButton("pip.enter", label: "PiP") {
-                            viewModel.togglePiP()
+                if isCompactPortrait {
+                    HStack(spacing: 2) {
+                        capsuleBarButton(viewModel.isFavorite ? "heart.fill" : "heart", label: "Favori") {
+                            viewModel.toggleFavorite()
                         }
+
+                        Menu {
+                            if snap.isPiPPossible {
+                                Button {
+                                    viewModel.togglePiP()
+                                } label: {
+                                    Label("Resim İçinde Resim", systemImage: "pip.enter")
+                                }
+                            }
+
+                            Button {
+                                viewModel.isTrackSheetOpen = true
+                            } label: {
+                                Label("Ses ve Altyazı", systemImage: "captions.bubble")
+                            }
+
+                            Button {
+                                viewModel.cycleAspectMode()
+                            } label: {
+                                Label("En-Boy: \(snap.aspectMode.displayName)", systemImage: "aspectratio")
+                            }
+
+                            Button {
+                                viewModel.setSleepTimer(minutes: viewModel.activeSleepTimerMinutes == nil ? 30 : nil)
+                            } label: {
+                                Label(
+                                    viewModel.activeSleepTimerMinutes == nil ? "Uyku Zamanlayıcısı (30 dk)" : "Zamanlayıcıyı Kapat",
+                                    systemImage: viewModel.activeSleepTimerMinutes == nil ? "moon.zzz" : "moon.zzz.fill"
+                                )
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(PrismColors.textPrimary)
+                                .frame(width: 34, height: 34)
+                        }
+                        .accessibilityLabel("Oynatıcı Seçenekleri")
                     }
+                    .padding(.horizontal, 6)
+                    .frame(height: 40)
+                    .prismGlass(in: Capsule(), interactive: true)
+                } else {
+                    HStack(spacing: 4) {
+                        if snap.isPiPPossible {
+                            capsuleBarButton("pip.enter", label: "PiP") {
+                                viewModel.togglePiP()
+                            }
+                        }
 
-                    AirPlayRouteButton()
-                        .frame(width: 34, height: 34)
+                        AirPlayRouteButton()
+                            .frame(width: 34, height: 34)
 
-                    capsuleBarButton(viewModel.isFavorite ? "heart.fill" : "heart", label: "Favori") {
-                        viewModel.toggleFavorite()
+                        capsuleBarButton(viewModel.isFavorite ? "heart.fill" : "heart", label: "Favori") {
+                            viewModel.toggleFavorite()
+                        }
+
+                        capsuleBarButton("captions.bubble", label: "Ses ve Altyazı") {
+                            viewModel.isTrackSheetOpen = true
+                        }
+
+                        capsuleBarButton("aspectratio", label: snap.aspectMode.displayName) {
+                            viewModel.cycleAspectMode()
+                        }
+
+                        compactSleepTimerMenu
                     }
-
-                    capsuleBarButton("captions.bubble", label: "Ses ve Altyazı") {
-                        viewModel.isTrackSheetOpen = true
-                    }
-
-                    capsuleBarButton("aspectratio", label: snap.aspectMode.displayName) {
-                        viewModel.cycleAspectMode()
-                    }
-
-                    compactSleepTimerMenu
+                    .padding(.horizontal, 8)
+                    .frame(height: 40)
+                    .prismGlass(in: Capsule(), interactive: true)
                 }
-                .padding(.horizontal, 8)
-                .frame(height: 40)
-                .prismGlass(in: Capsule(), interactive: true)
             }
         }
     }

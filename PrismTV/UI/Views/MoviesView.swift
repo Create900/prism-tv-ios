@@ -1,9 +1,14 @@
 import SwiftUI
 
 public struct MoviesView: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Bindable private var viewModel: ChannelListViewModel
     @State private var activeHeroIndex: Int = 0
     @State private var isCategorySheetOpen: Bool = false
+
+    private var isLandscapeCompact: Bool {
+        verticalSizeClass == .compact
+    }
 
     private let onOpenDetail: (StreamItem) -> Void
     private let onPlayMovie: (StreamItem, Double) -> Void
@@ -136,7 +141,7 @@ public struct MoviesView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 492)
+            .frame(height: isLandscapeCompact ? 256 : 544)
 
             if heroMovies.count > 1 {
                 HStack(spacing: 6) {
@@ -154,105 +159,135 @@ public struct MoviesView: View {
 
     private func heroStageSlide(for item: StreamItem) -> some View {
         ZStack(alignment: .bottom) {
-            // Ambient blurred poster aura melting smoothly into #000000 OLED
-            ZStack {
-                if let art = item.backdropURL ?? item.logoURL, let url = URL(string: art), !art.isEmpty {
-                    CachedAsyncImage(url: url) { image in
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: 42)
-                            .opacity(0.46)
-                    } placeholder: {
-                        Color.clear
+            heroBackdropAura(for: item)
+
+            if isLandscapeCompact {
+                HStack(alignment: .center, spacing: 20) {
+                    heroPosterButton(for: item, width: 130, height: 194, cornerRadius: PrismRadii.md)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        heroInfoBlock(for: item, alignment: .leading)
+                        heroPlayButton(for: item)
                     }
-                } else {
-                    RadialGradient(
-                        colors: [PrismColors.editorialAmber.opacity(0.24), PrismColors.primaryContainer.opacity(0.18), .clear],
-                        center: .top,
-                        startRadius: 20,
-                        endRadius: 340
-                    )
-                }
-
-                LinearGradient(
-                    colors: [
-                        PrismColors.oledBlack.opacity(0.22),
-                        PrismColors.oledBlack.opacity(0.58),
-                        PrismColors.oledBlack
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .clipped()
-            .ignoresSafeArea(edges: .top)
-
-            VStack(spacing: 14) {
-                Button {
-                    onOpenDetail(item)
-                } label: {
-                    PrismPosterArtwork(
-                        urlString: item.logoURL ?? item.backdropURL,
-                        title: item.cleanTitle,
-                        cornerRadius: PrismRadii.md,
-                        tint: PrismColors.editorialAmber
-                    )
-                    .frame(width: 172, height: 258)
-                    .shadow(color: .black.opacity(0.65), radius: 26, y: 12)
-                }
-                .buttonStyle(PrismScaleButtonStyle())
-                .accessibilityIdentifier("movies_hero_detail_button")
-
-                VStack(spacing: 6) {
-                    Text(item.cleanTitle)
-                        .font(PrismTypography.headlineMedium)
-                        .foregroundStyle(PrismColors.textPrimary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-
-                    Text(metadataLine(for: item))
-                        .font(PrismTypography.labelMedium)
-                        .foregroundStyle(PrismColors.textSecondary)
-                        .lineLimit(1)
-
-                    if let synopsis = item.synopsis, !synopsis.isEmpty {
-                        Text(synopsis)
-                            .font(PrismTypography.bodyMedium)
-                            .foregroundStyle(PrismColors.textSecondary.opacity(0.85))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .padding(.top, 2)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 28)
-
-                Button {
-                    onPlayMovie(item, 0)
-                } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("Oynat")
-                            .font(PrismTypography.labelLarge)
-                            .fontWeight(.semibold)
-                    }
-                    .foregroundStyle(PrismColors.oledBlack)
-                    .padding(.horizontal, 28)
-                    .frame(height: 40)
-                    .background(Capsule().fill(Color.white))
+                .padding(.top, 46)
+                .padding(.bottom, 10)
+            } else {
+                VStack(spacing: 14) {
+                    heroPosterButton(for: item, width: 206, height: 308, cornerRadius: PrismRadii.lg)
+                    heroInfoBlock(for: item, alignment: .center)
+                        .padding(.horizontal, 28)
+                    heroPlayButton(for: item)
                 }
-                .buttonStyle(PrismScaleButtonStyle())
-                .accessibilityIdentifier("movies_hero_play_button")
+                .padding(.bottom, 8)
             }
-            .padding(.bottom, 8)
         }
+    }
+
+    private func heroBackdropAura(for item: StreamItem) -> some View {
+        ZStack {
+            if let art = item.backdropURL ?? item.logoURL, let url = URL(string: art), !art.isEmpty {
+                CachedAsyncImage(url: url) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: 42)
+                        .opacity(0.46)
+                } placeholder: {
+                    Color.clear
+                }
+            } else {
+                RadialGradient(
+                    colors: [PrismColors.editorialAmber.opacity(0.26), PrismColors.primaryContainer.opacity(0.14), .clear],
+                    center: .top,
+                    startRadius: 20,
+                    endRadius: 340
+                )
+            }
+
+            LinearGradient(
+                colors: [
+                    PrismColors.oledBlack.opacity(0.22),
+                    PrismColors.oledBlack.opacity(0.58),
+                    PrismColors.oledBlack
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .clipped()
+        .ignoresSafeArea(edges: .top)
+    }
+
+    private func heroPosterButton(for item: StreamItem, width: CGFloat, height: CGFloat, cornerRadius: CGFloat) -> some View {
+        Button {
+            onOpenDetail(item)
+        } label: {
+            PrismPosterArtwork(
+                urlString: item.logoURL ?? item.backdropURL,
+                title: item.cleanTitle,
+                cornerRadius: cornerRadius,
+                tint: PrismColors.editorialAmber
+            )
+            .frame(width: width, height: height)
+            .shadow(color: .black.opacity(0.65), radius: 26, y: 12)
+        }
+        .buttonStyle(PrismScaleButtonStyle())
+        .accessibilityIdentifier("movies_hero_detail_button")
+    }
+
+    private func heroInfoBlock(for item: StreamItem, alignment: HorizontalAlignment) -> some View {
+        let textAlignment: TextAlignment = alignment == .center ? .center : .leading
+        return VStack(alignment: alignment, spacing: 6) {
+            Text(item.cleanTitle)
+                .font(PrismTypography.headlineMedium)
+                .foregroundStyle(PrismColors.textPrimary)
+                .multilineTextAlignment(textAlignment)
+                .lineLimit(2)
+
+            Text(metadataLine(for: item))
+                .font(PrismTypography.labelMedium)
+                .foregroundStyle(PrismColors.textSecondary)
+                .lineLimit(1)
+
+            if let synopsis = item.synopsis, !synopsis.isEmpty {
+                Text(synopsis)
+                    .font(PrismTypography.bodyMedium)
+                    .foregroundStyle(PrismColors.textSecondary.opacity(0.85))
+                    .multilineTextAlignment(textAlignment)
+                    .lineLimit(2)
+                    .padding(.top, 2)
+            }
+        }
+    }
+
+    private func heroPlayButton(for item: StreamItem) -> some View {
+        Button {
+            onPlayMovie(item, 0)
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Oynat")
+                    .font(PrismTypography.labelLarge)
+                    .fontWeight(.semibold)
+            }
+            .foregroundStyle(PrismColors.oledBlack)
+            .padding(.horizontal, 28)
+            .frame(height: 40)
+            .background(Capsule().fill(Color.white))
+        }
+        .buttonStyle(PrismScaleButtonStyle())
+        .accessibilityIdentifier("movies_hero_play_button")
     }
 
     // MARK: - "İzlemeye Devam Et" 16:9 Shelf
 
     private var continueWatchingSection: some View {
-        VStack(alignment: .leading, spacing: PrismSpacing.md) {
+        let shape = RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+        return VStack(alignment: .leading, spacing: PrismSpacing.md) {
             PrismSectionHeader(title: "İzlemeye Devam Et")
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -261,55 +296,45 @@ public struct MoviesView: View {
                         Button {
                             onResumeMovieRecord(record)
                         } label: {
-                            ZStack(alignment: .bottom) {
+                            VStack(spacing: 0) {
                                 PrismPosterArtwork(
                                     urlString: record.posterURLString,
                                     title: record.title,
-                                    cornerRadius: PrismRadii.regular
+                                    cornerRadius: 0
                                 )
-                                .frame(width: 236, height: 133)
+                                .frame(width: 242, height: 106)
+                                .clipped()
 
-                                LinearGradient(
-                                    colors: [
-                                        .clear,
-                                        PrismColors.oledBlack.opacity(0.45),
-                                        PrismColors.oledBlack.opacity(0.92)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                                .frame(height: 68)
-                                .clipShape(RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous))
-
-                                VStack(spacing: 6) {
-                                    GeometryReader { proxy in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(Color.white.opacity(0.26))
-                                            Capsule()
-                                                .fill(Color.white)
-                                                .frame(width: max(4, proxy.size.width * record.progressFraction))
-                                        }
-                                    }
-                                    .frame(height: 3)
-
-                                    HStack(spacing: 6) {
-                                        Text(record.title)
-                                            .font(PrismTypography.labelLarge)
-                                            .foregroundStyle(PrismColors.textPrimary)
-                                            .lineLimit(1)
-
-                                        Spacer(minLength: 4)
-
-                                        Text("\(record.remainingMinutes) dk kaldı")
-                                            .font(PrismTypography.labelSmall)
-                                            .foregroundStyle(PrismColors.textSecondary)
-                                            .lineLimit(1)
+                                GeometryReader { proxy in
+                                    ZStack(alignment: .leading) {
+                                        Rectangle().fill(Color.white.opacity(0.22))
+                                        Rectangle()
+                                            .fill(Color.white)
+                                            .frame(width: max(4, proxy.size.width * record.progressFraction))
                                     }
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.bottom, 9)
+                                .frame(height: 2.5)
+
+                                HStack(spacing: 6) {
+                                    Text(record.title)
+                                        .font(PrismTypography.labelLarge)
+                                        .foregroundStyle(PrismColors.textPrimary)
+                                        .lineLimit(1)
+
+                                    Spacer(minLength: 4)
+
+                                    Text("\(record.remainingMinutes) dk kaldı")
+                                        .font(PrismTypography.labelSmall)
+                                        .foregroundStyle(PrismColors.textSecondary)
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 9)
+                                .background(PrismColors.surfaceLow)
                             }
-                            .frame(width: 236, height: 133)
+                            .frame(width: 242)
+                            .clipShape(shape)
+                            .overlay(shape.strokeBorder(PrismColors.subtleBorder, lineWidth: 0.75))
                         }
                         .buttonStyle(PrismScaleButtonStyle())
                         .contextMenu {

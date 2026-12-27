@@ -121,21 +121,30 @@ public struct PrismSectionHeader: View {
 // MARK: - Poster & Backdrop Artwork with Specular Rim & Monogram Fallback
 
 public struct PrismPosterArtwork: View {
+    private struct FallbackPalette {
+        let top: Color
+        let bottom: Color
+        let glow: Color
+    }
+
     private let urlString: String?
     private let title: String
     private let cornerRadius: CGFloat
     private let tint: Color
+    private let showsMonogram: Bool
 
     public init(
         urlString: String?,
         title: String,
         cornerRadius: CGFloat = PrismRadii.md,
-        tint: Color = PrismColors.primaryContainer
+        tint: Color = PrismColors.primaryContainer,
+        showsMonogram: Bool = true
     ) {
         self.urlString = urlString
         self.title = title
         self.cornerRadius = cornerRadius
         self.tint = tint
+        self.showsMonogram = showsMonogram
     }
 
     public var body: some View {
@@ -168,26 +177,43 @@ public struct PrismPosterArtwork: View {
     }
 
     private var fallbackView: some View {
-        ZStack {
+        let palette = seededPalette(for: title)
+        return ZStack {
             LinearGradient(
                 colors: [
-                    PrismColors.surfaceHigh,
+                    palette.top,
                     PrismColors.surface,
-                    PrismColors.surfaceLow
+                    palette.bottom
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             RadialGradient(
-                colors: [tint.opacity(0.22), Color.clear],
+                colors: [palette.glow.opacity(0.32), Color.clear],
                 center: .topTrailing,
                 startRadius: 8,
-                endRadius: 160
+                endRadius: 170
             )
-            Text(monogram(for: title))
-                .font(PrismTypography.headlineMedium)
-                .foregroundStyle(PrismColors.textSecondary.opacity(0.65))
+            if showsMonogram {
+                Text(monogram(for: title))
+                    .font(PrismTypography.headlineMedium)
+                    .foregroundStyle(PrismColors.textSecondary.opacity(0.72))
+            }
         }
+    }
+
+    private func seededPalette(for title: String) -> FallbackPalette {
+        let palettes = [
+            FallbackPalette(top: Color(hex: 0x2A1D12), bottom: Color(hex: 0x0B0908), glow: PrismColors.editorialAmber),
+            FallbackPalette(top: Color(hex: 0x132033), bottom: Color(hex: 0x070B12), glow: PrismColors.primaryContainer),
+            FallbackPalette(top: Color(hex: 0x152623), bottom: Color(hex: 0x070D0C), glow: Color(hex: 0x4FD1C5)),
+            FallbackPalette(top: Color(hex: 0x241729), bottom: Color(hex: 0x0B080E), glow: Color(hex: 0xB794F4)),
+            FallbackPalette(top: Color(hex: 0x2B1619), bottom: Color(hex: 0x0D0708), glow: Color(hex: 0xF56565)),
+            FallbackPalette(top: Color(hex: 0x18212C), bottom: Color(hex: 0x080B0F), glow: PrismColors.primaryAccent)
+        ]
+        let hash = title.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        let idx = abs(hash) % palettes.count
+        return palettes[idx]
     }
 
     private func monogram(for title: String) -> String {

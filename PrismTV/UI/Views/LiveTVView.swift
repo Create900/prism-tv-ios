@@ -200,11 +200,11 @@ public struct LiveTVView: View {
         let shape = RoundedRectangle(cornerRadius: PrismRadii.md, style: .continuous)
         let artworkURL = channel.backdropURL ?? channel.logoURL
 
-        return ZStack(alignment: .bottomLeading) {
-            ZStack {
+        return VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
                 LinearGradient(
                     colors: [
-                        PrismColors.primaryContainer.opacity(0.28),
+                        PrismColors.primaryContainer.opacity(0.26),
                         PrismColors.surfaceHigh,
                         PrismColors.surfaceLow
                     ],
@@ -217,7 +217,6 @@ public struct LiveTVView: View {
                         img
                             .resizable()
                             .scaledToFill()
-                            .opacity(0.42)
                     } placeholder: {
                         Color.clear
                     }
@@ -225,76 +224,61 @@ public struct LiveTVView: View {
 
                 LinearGradient(
                     colors: [
-                        PrismColors.oledBlack.opacity(0.32),
-                        PrismColors.oledBlack.opacity(0.60),
-                        PrismColors.oledBlack.opacity(0.92)
+                        PrismColors.oledBlack.opacity(0.22),
+                        PrismColors.oledBlack.opacity(0.10),
+                        PrismColors.oledBlack.opacity(0.42)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-            }
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    HStack(spacing: 7) {
-                        LiveChannelLogoPlate(
-                            urlString: channel.logoURL,
-                            title: channel.cleanTitle,
-                            width: 24,
-                            height: 18,
-                            cornerRadius: 4
-                        )
-                        Text(channel.cleanTitle)
-                            .font(PrismTypography.labelMedium)
-                            .foregroundStyle(PrismColors.textPrimary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .prismGlass(in: Capsule(), interactive: false)
-
-                    Spacer(minLength: 6)
-
-                    if let badge = channel.quality.badgeText {
-                        Text(badge)
-                            .font(PrismTypography.monoBadge)
-                            .foregroundStyle(PrismColors.textPrimary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(Color.white.opacity(0.14)))
-                    }
-                }
-
-                Spacer(minLength: 6)
-
-                if let current = epg?.current {
-                    epgProgressBar(fraction: current.progress())
-
-                    Text(current.title)
-                        .font(PrismTypography.titleMedium)
-                        .foregroundStyle(PrismColors.textPrimary)
-                        .lineLimit(1)
-
-                    Text(current.timeRangeText)
-                        .font(PrismTypography.labelSmall)
-                        .monospacedDigit()
-                        .foregroundStyle(PrismColors.textSecondary)
-                        .lineLimit(1)
-                } else {
+                HStack(spacing: 7) {
+                    LiveChannelLogoPlate(
+                        urlString: channel.logoURL,
+                        title: channel.cleanTitle,
+                        width: 24,
+                        height: 18,
+                        cornerRadius: 4
+                    )
                     Text(channel.cleanTitle)
-                        .font(PrismTypography.titleMedium)
+                        .font(PrismTypography.labelMedium)
                         .foregroundStyle(PrismColors.textPrimary)
                         .lineLimit(1)
-
-                    Text(channel.cleanGroupTitle)
-                        .font(PrismTypography.labelSmall)
-                        .foregroundStyle(PrismColors.textSecondary)
-                        .lineLimit(1)
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .prismGlass(in: Capsule(), interactive: false)
+                .padding(10)
             }
-            .padding(12)
+            .frame(height: 102)
+            .clipped()
+
+            if let current = epg?.current {
+                epgSeamProgressBar(fraction: current.progress())
+            } else {
+                Rectangle()
+                    .fill(Color.white.opacity(0.12))
+                    .frame(height: 2.5)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(epg?.current?.title ?? channel.cleanTitle)
+                    .font(PrismTypography.titleMedium)
+                    .foregroundStyle(PrismColors.textPrimary)
+                    .lineLimit(1)
+
+                Text(epg?.current?.timeRangeText ?? channel.cleanGroupTitle)
+                    .font(PrismTypography.labelSmall)
+                    .monospacedDigit()
+                    .foregroundStyle(PrismColors.textSecondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(PrismColors.surfaceLow)
         }
-        .frame(width: 248, height: 142)
+        .frame(width: 248)
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
@@ -306,6 +290,19 @@ public struct LiveTVView: View {
                 lineWidth: 0.75
             )
         )
+    }
+
+    private func epgSeamProgressBar(fraction: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.20))
+                Rectangle()
+                    .fill(Color.white)
+                    .frame(width: max(4, proxy.size.width * min(max(fraction, 0), 1)))
+            }
+        }
+        .frame(height: 2.5)
     }
 
     // MARK: - Full-Width Single-Column UHF Channel Rows

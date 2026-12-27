@@ -1,8 +1,13 @@
 import SwiftUI
 
 public struct SeriesView: View {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Bindable private var viewModel: ChannelListViewModel
     @State private var isCategorySheetOpen: Bool = false
+
+    private var isLandscapeCompact: Bool {
+        verticalSizeClass == .compact
+    }
 
     private let onOpenSeriesDetail: (SeriesSummary) -> Void
     private let onResumeEpisodeRecord: (WatchProgressRecord) -> Void
@@ -121,7 +126,7 @@ public struct SeriesView: View {
                     endPoint: .bottom
                 )
             }
-            .frame(height: 448)
+            .frame(height: isLandscapeCompact ? 236 : 448)
             .clipped()
 
             VStack(alignment: .leading, spacing: 10) {
@@ -138,7 +143,7 @@ public struct SeriesView: View {
                     Text(synopsis)
                         .font(PrismTypography.bodyMedium)
                         .foregroundStyle(PrismColors.textSecondary)
-                        .lineLimit(2)
+                        .lineLimit(isLandscapeCompact ? 1 : 2)
                 }
 
                 HStack(spacing: 10) {
@@ -232,7 +237,8 @@ public struct SeriesView: View {
     // MARK: - "Kaldığın Bölümler" Widescreen Episode Cards
 
     private var continueEpisodesSection: some View {
-        VStack(alignment: .leading, spacing: PrismSpacing.md) {
+        let shape = RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous)
+        return VStack(alignment: .leading, spacing: PrismSpacing.md) {
             PrismSectionHeader(title: "Kaldığın Bölümler")
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -241,80 +247,66 @@ public struct SeriesView: View {
                         Button {
                             onResumeEpisodeRecord(record)
                         } label: {
-                            ZStack(alignment: .bottomLeading) {
-                                PrismPosterArtwork(
-                                    urlString: record.posterURLString,
-                                    title: record.title,
-                                    cornerRadius: PrismRadii.regular
-                                )
-                                .frame(width: 236, height: 133)
+                            VStack(spacing: 0) {
+                                ZStack(alignment: .topLeading) {
+                                    PrismPosterArtwork(
+                                        urlString: record.posterURLString,
+                                        title: record.title,
+                                        cornerRadius: 0
+                                    )
+                                    .frame(width: 242, height: 108)
+                                    .clipped()
 
-                                LinearGradient(
-                                    colors: [
-                                        .clear,
-                                        PrismColors.oledBlack.opacity(0.45),
-                                        PrismColors.oledBlack.opacity(0.92)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                                .frame(height: 76)
-                                .clipShape(RoundedRectangle(cornerRadius: PrismRadii.regular, style: .continuous))
-
-                                if let s = record.seasonNumber, let e = record.episodeNumber {
-                                    VStack {
-                                        HStack {
-                                            Text("S\(s) · B\(e)")
-                                                .font(PrismTypography.monoBadge)
-                                                .foregroundStyle(PrismColors.textPrimary)
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 3)
-                                                .prismGlass(in: Capsule(), interactive: false)
-                                            Spacer()
-                                        }
-                                        Spacer()
+                                    if let s = record.seasonNumber, let e = record.episodeNumber {
+                                        Text("S\(s) · B\(e)")
+                                            .font(PrismTypography.monoBadge)
+                                            .foregroundStyle(PrismColors.textPrimary)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .prismGlass(in: Capsule(), interactive: false)
+                                            .padding(9)
                                     }
-                                    .padding(9)
                                 }
 
-                                VStack(alignment: .leading, spacing: 6) {
-                                    GeometryReader { proxy in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(Color.white.opacity(0.28))
-                                            Capsule()
-                                                .fill(Color.white)
-                                                .frame(width: max(4, proxy.size.width * record.progressFraction))
-                                        }
+                                GeometryReader { proxy in
+                                    ZStack(alignment: .leading) {
+                                        Rectangle().fill(Color.white.opacity(0.22))
+                                        Rectangle()
+                                            .fill(Color.white)
+                                            .frame(width: max(4, proxy.size.width * record.progressFraction))
                                     }
-                                    .frame(height: 3)
+                                }
+                                .frame(height: 2.5)
 
-                                    HStack(alignment: .bottom, spacing: 6) {
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            let parts = record.title.components(separatedBy: " · ")
-                                            Text(parts.first ?? record.title)
-                                                .font(PrismTypography.labelLarge)
-                                                .foregroundStyle(PrismColors.textPrimary)
-                                                .lineLimit(1)
-                                            if parts.count > 1 {
-                                                Text(parts.dropFirst().joined(separator: " · "))
-                                                    .font(PrismTypography.labelSmall)
-                                                    .foregroundStyle(PrismColors.textSecondary)
-                                                    .lineLimit(1)
-                                            }
-                                        }
-
-                                        Spacer(minLength: 4)
-
-                                        Text("\(record.remainingMinutes) dk kaldı")
-                                            .font(PrismTypography.labelSmall)
-                                            .foregroundStyle(PrismColors.textSecondary)
+                                HStack(alignment: .bottom, spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        let parts = record.title.components(separatedBy: " · ")
+                                        Text(parts.first ?? record.title)
+                                            .font(PrismTypography.labelLarge)
+                                            .foregroundStyle(PrismColors.textPrimary)
                                             .lineLimit(1)
+                                        if parts.count > 1 {
+                                            Text(parts.dropFirst().joined(separator: " · "))
+                                                .font(PrismTypography.labelSmall)
+                                                .foregroundStyle(PrismColors.textSecondary)
+                                                .lineLimit(1)
+                                        }
                                     }
+
+                                    Spacer(minLength: 4)
+
+                                    Text("\(record.remainingMinutes) dk kaldı")
+                                        .font(PrismTypography.labelSmall)
+                                        .foregroundStyle(PrismColors.textSecondary)
+                                        .lineLimit(1)
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.bottom, 9)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 9)
+                                .background(PrismColors.surfaceLow)
                             }
-                            .frame(width: 236, height: 133)
+                            .frame(width: 242)
+                            .clipShape(shape)
+                            .overlay(shape.strokeBorder(PrismColors.subtleBorder, lineWidth: 0.75))
                         }
                         .buttonStyle(PrismScaleButtonStyle())
                         .contextMenu {

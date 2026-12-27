@@ -2,8 +2,13 @@ import SwiftUI
 
 public struct SeriesDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var viewModel: DetailViewModel
     @State private var isSynopsisExpanded: Bool = false
+
+    private var isLandscapeCompact: Bool {
+        verticalSizeClass == .compact
+    }
 
     private let series: SeriesSummary
     private let sourceID: String
@@ -139,7 +144,7 @@ public struct SeriesDetailView: View {
                     endPoint: .bottom
                 )
             }
-            .frame(height: 390)
+            .frame(height: isLandscapeCompact ? 200 : 380)
             .clipped()
 
             VStack(alignment: .leading, spacing: 7) {
@@ -396,7 +401,8 @@ public struct SeriesDetailView: View {
                                 PrismPosterArtwork(
                                     urlString: episode.thumbnailURL ?? series.backdropURL ?? series.posterURL,
                                     title: episode.title,
-                                    cornerRadius: PrismRadii.sm
+                                    cornerRadius: PrismRadii.sm,
+                                    showsMonogram: false
                                 )
                                 .frame(width: 118, height: 68)
 
@@ -442,7 +448,7 @@ public struct SeriesDetailView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(episode.episodeNumber). \(episode.title)")
+                            Text(cleanEpisodeDisplayTitle(episode))
                                 .font(PrismTypography.titleMedium)
                                 .foregroundStyle(PrismColors.textPrimary)
                                 .lineLimit(2)
@@ -508,6 +514,12 @@ public struct SeriesDetailView: View {
             }
         }
         .padding(.vertical, 12)
+    }
+
+    private func cleanEpisodeDisplayTitle(_ episode: EpisodeItem) -> String {
+        let parts = episode.title.components(separatedBy: " — ")
+        let cleanTitle = parts.count > 1 ? parts.dropFirst().joined(separator: " — ") : episode.title
+        return "\(episode.episodeNumber). \(cleanTitle)"
     }
 
     private func episodeDownloadIcon(_ state: OfflineDownloadState?) -> String {

@@ -2,8 +2,13 @@ import SwiftUI
 
 public struct MovieDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var viewModel: DetailViewModel
     @State private var isSynopsisExpanded: Bool = false
+
+    private var isLandscapeCompact: Bool {
+        verticalSizeClass == .compact
+    }
 
     private let initialMovie: StreamItem
     private let onPlayMovie: (StreamItem, Double) -> Void
@@ -103,17 +108,37 @@ public struct MovieDetailView: View {
 
                 Spacer()
 
-                Button {
-                    viewModel.toggleFavorite()
+                Menu {
+                    Button {
+                        viewModel.toggleFavorite()
+                    } label: {
+                        Label(
+                            viewModel.isFavorite ? "Listemden Çıkar" : "Listeme Ekle",
+                            systemImage: viewModel.isFavorite ? "checkmark" : "plus"
+                        )
+                    }
+
+                    Button {
+                        viewModel.toggleOrCancelMovieDownload()
+                    } label: {
+                        Label(downloadButtonLabel, systemImage: downloadIconName)
+                    }
+
+                    Button {
+                        onPlayMovie(activeMovie, viewModel.resumeSeconds)
+                    } label: {
+                        Label("Oynat", systemImage: "play.fill")
+                    }
                 } label: {
-                    Image(systemName: viewModel.isFavorite ? "heart.fill" : "heart")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(viewModel.isFavorite ? PrismColors.editorialAmber : PrismColors.textPrimary)
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(PrismColors.textPrimary)
                         .frame(width: 38, height: 38)
-                        .prismGlass(in: Circle(), interactive: true)
+                        .prismGlass(in: Circle(), interactive: false)
                 }
-                .buttonStyle(PrismScaleButtonStyle())
-                .accessibilityLabel("Favori")
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .accessibilityLabel("Seçenekler")
             }
             .padding(.horizontal, PrismSpacing.pageMargin)
             .padding(.top, 8)
@@ -149,7 +174,7 @@ public struct MovieDetailView: View {
                     endPoint: .bottom
                 )
             }
-            .frame(height: 410)
+            .frame(height: isLandscapeCompact ? 200 : 390)
             .clipped()
 
             VStack(spacing: 8) {
@@ -257,24 +282,18 @@ public struct MovieDetailView: View {
     // MARK: - Subtle Stream Spec Strip & Synopsis
 
     private func streamSpecStrip(_ item: StreamItem) -> some View {
-        HStack(spacing: 8) {
+        let primarySpec: String
+        if let qualityBadge = item.quality.badgeText {
+            primarySpec = "\(qualityBadge) · \(item.containerFormat.displayBadge)"
+        } else {
+            primarySpec = item.containerFormat.displayBadge
+        }
+
+        return HStack(spacing: 8) {
             Spacer(minLength: 0)
-            if let qualityBadge = item.quality.badgeText {
-                specPill(qualityBadge)
-            }
-            if item.containerFormat != .other || item.quality.badgeText == nil {
-                specPill(item.containerFormat.displayBadge)
-            }
-            if let tmdbMins = viewModel.tmdbEnrichment?.runtimeMinutes, tmdbMins > 0 {
-                specPill("\(tmdbMins) dk")
-            } else if let secs = item.durationSeconds, secs >= 60 {
-                specPill("\(secs / 60) dk")
-            }
-            if let rating = viewModel.tmdbEnrichment?.rating ?? item.rating, rating > 0 {
-                specPill(String(format: "★ %.1f", rating))
-            } else if let year = item.year {
-                specPill(String(year))
-            }
+            specPill(primarySpec)
+            specPill("Çoklu Ses")
+            specPill("Türkçe Altyazı")
             Spacer(minLength: 0)
         }
     }
@@ -311,7 +330,8 @@ public struct MovieDetailView: View {
                 } label: {
                     Text(isSynopsisExpanded ? "daha az" : "devamı...")
                         .font(PrismTypography.labelMedium)
-                        .foregroundStyle(PrismColors.primaryAccent)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(PrismColors.textPrimary)
                 }
                 .buttonStyle(.plain)
             }
