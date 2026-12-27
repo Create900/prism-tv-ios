@@ -92,6 +92,7 @@ public struct SettingsView: View {
             }
         }
         .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $isAddSourceSheetOpen) {
             NavigationStack {

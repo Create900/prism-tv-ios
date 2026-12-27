@@ -57,6 +57,7 @@ public struct SeriesDetailView: View {
             topBar
         }
         .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
         .task(id: series.id) {
             await viewModel.loadSeries(series, sourceID: sourceID)

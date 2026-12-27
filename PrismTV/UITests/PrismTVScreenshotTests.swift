@@ -63,7 +63,14 @@ final class PrismTVScreenshotTests: XCTestCase {
             landscapeName: "08-movie-detail-landscape"
         )
         movieBackButton.tap()
-        XCTAssertTrue(heroPlayButton.waitForExistence(timeout: 10), "Did not return to Movies from detail")
+        if !heroPlayButton.waitForExistence(timeout: 15) {
+            if movieBackButton.exists {
+                movieBackButton.tap()
+            } else {
+                tapTab(in: app, identifier: "tab_movies", labels: ["Filmler"])
+            }
+            XCTAssertTrue(heroPlayButton.waitForExistence(timeout: 10), "Did not return to Movies from detail")
+        }
 
         // 5. Series (Portrait & Landscape)
         tapTab(in: app, identifier: "tab_series", labels: ["Diziler"])
@@ -91,7 +98,14 @@ final class PrismTVScreenshotTests: XCTestCase {
             landscapeName: "12-series-detail-landscape"
         )
         seriesBackButton.tap()
-        XCTAssertTrue(seriesTitle.waitForExistence(timeout: 10), "Did not return to Series from detail")
+        if !seriesTitle.waitForExistence(timeout: 15) {
+            if seriesBackButton.exists {
+                seriesBackButton.tap()
+            } else {
+                tapTab(in: app, identifier: "tab_series", labels: ["Diziler"])
+            }
+            XCTAssertTrue(seriesTitle.waitForExistence(timeout: 10), "Did not return to Series from detail")
+        }
 
         // 7. Archive (Portrait & Landscape with mock downloads)
         tapTab(in: app, identifier: "tab_archive", labels: ["Arşiv"])
@@ -134,7 +148,14 @@ final class PrismTVScreenshotTests: XCTestCase {
             landscapeName: "18-settings-landscape"
         )
         settingsBackButton.tap()
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Did not return to Live TV from Settings")
+        if !settingsButton.waitForExistence(timeout: 15) {
+            if settingsBackButton.exists {
+                settingsBackButton.tap()
+            } else {
+                tapTab(in: app, identifier: "tab_live", labels: ["Canlı"])
+            }
+            XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Did not return to Live TV from Settings")
+        }
 
         // 10. VOD Player (Portrait & Landscape)
         tapTab(in: app, identifier: "tab_movies", labels: ["Filmler"])

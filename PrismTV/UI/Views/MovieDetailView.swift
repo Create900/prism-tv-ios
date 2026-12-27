@@ -63,6 +63,7 @@ public struct MovieDetailView: View {
             topFloatingNavigationBar
         }
         .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
         .task(id: initialMovie.id) {
             await viewModel.loadMovie(initialMovie)
