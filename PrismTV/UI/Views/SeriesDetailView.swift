@@ -144,7 +144,7 @@ public struct SeriesDetailView: View {
                     endPoint: .bottom
                 )
             }
-            .frame(height: isLandscapeCompact ? 200 : 380)
+            .frame(height: isLandscapeCompact ? 196 : 340)
             .clipped()
 
             VStack(alignment: .leading, spacing: 7) {
@@ -267,7 +267,8 @@ public struct SeriesDetailView: View {
                     } label: {
                         Text(isSynopsisExpanded ? "daha az" : "devamı...")
                             .font(PrismTypography.labelMedium)
-                            .foregroundStyle(PrismColors.primaryAccent)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(PrismColors.textPrimary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -519,7 +520,7 @@ public struct SeriesDetailView: View {
     private func cleanEpisodeDisplayTitle(_ episode: EpisodeItem) -> String {
         let parts = episode.title.components(separatedBy: " — ")
         let cleanTitle = parts.count > 1 ? parts.dropFirst().joined(separator: " — ") : episode.title
-        return "\(episode.episodeNumber). \(cleanTitle)"
+        return "\(episode.episodeNumber). Bölüm: \(cleanTitle)"
     }
 
     private func episodeDownloadIcon(_ state: OfflineDownloadState?) -> String {

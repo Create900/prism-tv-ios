@@ -97,6 +97,7 @@ public struct SearchView: View {
                             if viewModel.hasMoreSearchResults {
                                 loadMoreResultsButton
                             }
+                            browseCategoriesSection
                         }
                     }
                     .padding(.top, 6)
@@ -202,17 +203,13 @@ public struct SearchView: View {
                     .frame(width: 78, height: 116)
 
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(kindDisplayLabel(item.kind))
-                            .font(PrismTypography.labelSmall)
-                            .foregroundStyle(PrismColors.primaryAccent)
-
                         Text(item.cleanTitle)
                             .font(PrismTypography.titleLarge)
                             .foregroundStyle(PrismColors.textPrimary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
 
-                        Text(metadataLine(for: item))
+                        Text("\(kindDisplayLabel(item.kind)) · \(metadataLine(for: item))")
                             .font(PrismTypography.labelMedium)
                             .foregroundStyle(PrismColors.textSecondary)
                             .lineLimit(1)

@@ -174,7 +174,7 @@ public struct MovieDetailView: View {
                     endPoint: .bottom
                 )
             }
-            .frame(height: isLandscapeCompact ? 200 : 390)
+            .frame(height: isLandscapeCompact ? 196 : 360)
             .clipped()
 
             VStack(spacing: 8) {
@@ -360,12 +360,14 @@ public struct MovieDetailView: View {
                                 Text(member.name)
                                     .font(PrismTypography.labelSmall)
                                     .foregroundStyle(PrismColors.textPrimary)
-                                    .lineLimit(1)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
 
                                 if let role = member.character, !role.isEmpty {
                                     Text(role)
                                         .font(.system(size: 10))
                                         .foregroundStyle(PrismColors.textMuted)
+                                        .multilineTextAlignment(.center)
                                         .lineLimit(1)
                                 }
                             }

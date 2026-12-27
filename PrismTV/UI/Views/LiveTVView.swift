@@ -97,12 +97,13 @@ public struct LiveTVView: View {
                 Button {
                     isEPGGuideOpen = true
                 } label: {
-                    Label("TV Rehberi", systemImage: "calendar.day.timeline.left")
-                        .font(PrismTypography.labelMedium)
-                        .foregroundStyle(PrismColors.primaryAccent)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .prismGlass(in: Capsule(), interactive: true)
+                    HStack(spacing: 4) {
+                        Text("TV Rehberi")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .font(PrismTypography.labelMedium)
+                    .foregroundStyle(PrismColors.textSecondary)
                 }
                 .buttonStyle(PrismScaleButtonStyle())
                 .accessibilityIdentifier("live_epg_guide_button")
@@ -165,12 +166,13 @@ public struct LiveTVView: View {
                     Button {
                         isEPGGuideOpen = true
                     } label: {
-                        Label("TV Rehberi", systemImage: "calendar.day.timeline.left")
-                            .font(PrismTypography.labelMedium)
-                            .foregroundStyle(PrismColors.primaryAccent)
-                            .padding(.horizontal, 12)
-                            .frame(height: 30)
-                            .prismGlass(in: Capsule(), interactive: true)
+                        HStack(spacing: 4) {
+                            Text("TV Rehberi")
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .font(PrismTypography.labelMedium)
+                        .foregroundStyle(PrismColors.textSecondary)
                     }
                     .buttonStyle(PrismScaleButtonStyle())
                     .accessibilityIdentifier("live_epg_guide_button")
@@ -236,9 +238,9 @@ public struct LiveTVView: View {
                     LiveChannelLogoPlate(
                         urlString: channel.logoURL,
                         title: channel.cleanTitle,
-                        width: 24,
-                        height: 18,
-                        cornerRadius: 4
+                        width: 20,
+                        height: 20,
+                        cornerRadius: 10
                     )
                     Text(channel.cleanTitle)
                         .font(PrismTypography.labelMedium)
@@ -250,7 +252,7 @@ public struct LiveTVView: View {
                 .prismGlass(in: Capsule(), interactive: false)
                 .padding(10)
             }
-            .frame(height: 102)
+            .frame(height: 112)
             .clipped()
 
             if let current = epg?.current {
@@ -276,7 +278,7 @@ public struct LiveTVView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(PrismColors.surfaceLow)
+            .background(PrismColors.surface)
         }
         .frame(width: 248)
         .clipShape(shape)
@@ -370,9 +372,9 @@ public struct LiveTVView: View {
                     LiveChannelLogoPlate(
                         urlString: channel.logoURL,
                         title: displayName,
-                        width: 48,
-                        height: 48,
-                        cornerRadius: 10
+                        width: 54,
+                        height: 54,
+                        cornerRadius: 14
                     )
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -484,11 +486,18 @@ private struct LiveChannelLogoPlate: View {
             shape.fill(Color.white.opacity(0.06))
 
             if let urlString, let url = URL(string: urlString), !urlString.isEmpty {
+                let isPreview = url.scheme == "prismpreview"
                 CachedAsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .padding(6)
+                    if isPreview {
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        image
+                            .resizable()
+                            .scaledToFit()
+                            .padding(6)
+                    }
                 } placeholder: {
                     monogramLabel
                 }

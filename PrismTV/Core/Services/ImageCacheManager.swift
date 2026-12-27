@@ -46,7 +46,34 @@ public final class ImageCacheManager {
         }
     }
 
+    public func synchronousPreviewImage(for url: URL?) -> PrismPlatformImage? {
+        #if DEBUG
+        guard let url, url.scheme == "prismpreview" else { return nil }
+        let key = url.absoluteString as NSString
+        if let hit = memoryCache.object(forKey: key) {
+            return hit
+        }
+        let filename = url.host ?? url.lastPathComponent
+        let nsName = filename as NSString
+        let stem = nsName.deletingPathExtension
+        let ext = nsName.pathExtension.isEmpty ? "jpg" : nsName.pathExtension
+        guard !stem.isEmpty,
+              let fileURL = Bundle.main.url(forResource: stem, withExtension: ext),
+              let img = PrismPlatformImage(contentsOfFile: fileURL.path) else {
+            return nil
+        }
+        memoryCache.setObject(img, forKey: key, cost: imageCost(img))
+        return img
+        #else
+        _ = url
+        return nil
+        #endif
+    }
+
     public func image(for url: URL) async -> PrismPlatformImage? {
+        if let previewImage = synchronousPreviewImage(for: url) {
+            return previewImage
+        }
         let key = url.absoluteString as NSString
         if let memHit = memoryCache.object(forKey: key) {
             return memHit
@@ -227,18 +254,19 @@ public struct CachedAsyncImage<Content: View, Placeholder: View>: View {
     }
 
     public var body: some View {
+        let resolvedImage = loadedImage ?? ImageCacheManager.shared.synchronousPreviewImage(for: url)
         Group {
-            if let loadedImage {
+            if let resolvedImage {
                 #if canImport(UIKit)
-                content(Image(uiImage: loadedImage))
+                content(Image(uiImage: resolvedImage))
                 #else
-                content(Image(nsImage: loadedImage))
+                content(Image(nsImage: resolvedImage))
                 #endif
             } else {
                 placeholder()
             }
         }
-        .animation(.easeOut(duration: 0.2), value: loadedImage != nil)
+        .animation(.easeOut(duration: 0.2), value: resolvedImage != nil)
         .task(id: url) {
             guard let url else {
                 loadedImage = nil

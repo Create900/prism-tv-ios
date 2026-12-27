@@ -87,9 +87,14 @@ final class PrismTVScreenshotTests: XCTestCase {
         )
 
         // 6. Series Detail (Portrait & Landscape)
+        let seriesInfoButton = app.buttons["series_hero_info_button"].firstMatch
         let seriesHeroButton = app.buttons["series_hero_cta_button"].firstMatch
-        XCTAssertTrue(seriesHeroButton.waitForExistence(timeout: 10), "Series hero CTA button not found")
-        seriesHeroButton.tap()
+        if seriesInfoButton.waitForExistence(timeout: 10) {
+            seriesInfoButton.tap()
+        } else {
+            XCTAssertTrue(seriesHeroButton.waitForExistence(timeout: 5), "Series hero CTA button not found")
+            seriesHeroButton.tap()
+        }
         let seriesBackButton = app.buttons["series_detail_back_button"].firstMatch
         XCTAssertTrue(seriesBackButton.waitForExistence(timeout: 10), "SeriesDetailView did not appear")
         Thread.sleep(forTimeInterval: 0.6)
@@ -127,7 +132,7 @@ final class PrismTVScreenshotTests: XCTestCase {
         let searchField = app.textFields["search_query_field"].firstMatch
         assertExists(searchField, timeout: 10, message: "Search field not found", in: app)
         searchField.tap()
-        searchField.typeText("Bilim\n")
+        searchField.typeText("Dune\n")
         let searchResult = app.staticTexts["Dune: Çöl Gezegeni Bölüm İki"].firstMatch
         assertExists(searchResult, timeout: 10, message: "Search results did not appear", in: app)
         try capturePortraitAndLandscape(

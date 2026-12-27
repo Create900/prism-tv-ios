@@ -107,11 +107,12 @@ final class AppContainer {
         if uiTesting {
             let demoSource = PlaylistSource(
                 id: MockData.sourceID,
-                name: "PrismTV Demo",
-                sourceType: .m3uURL,
-                m3uURLString: "https://example.invalid/demo.m3u",
+                name: "Ev IPTV",
+                sourceType: .xtreamCodes,
+                xtreamHost: "tv.example.invalid",
+                xtreamUsername: "demo",
                 isActive: true,
-                lastSyncedAt: Date(),
+                lastSyncedAt: Date().addingTimeInterval(-720),
                 liveCount: MockData.liveChannels.count,
                 movieCount: MockData.movies.count,
                 seriesCount: MockData.seriesList.count
@@ -123,7 +124,8 @@ final class AppContainer {
                     sourceID: MockData.sourceID,
                     kind: .movie,
                     title: "Interstellar",
-                    positionSeconds: 3720,
+                    posterURLString: "prismpreview://still_interstellar.jpg",
+                    positionSeconds: 7260,
                     durationSeconds: 10140
                 ),
                 WatchProgressRecord(
@@ -131,19 +133,33 @@ final class AppContainer {
                     sourceID: MockData.sourceID,
                     kind: .movie,
                     title: "Oppenheimer",
+                    posterURLString: "prismpreview://still_oppenheimer.jpg",
                     positionSeconds: 6900,
                     durationSeconds: 10800
                 ),
                 WatchProgressRecord(
-                    streamID: "mock-series-barry-s4e8",
+                    streamID: "mock-series-severance-s2e5",
                     sourceID: MockData.sourceID,
                     kind: .series,
-                    seriesKey: "\(MockData.sourceID)_ser_barry",
-                    seasonNumber: 4,
-                    episodeNumber: 8,
-                    title: "wow · Barry",
-                    positionSeconds: 660,
-                    durationSeconds: 2100
+                    seriesKey: "\(MockData.sourceID)_ser_severance",
+                    seasonNumber: 2,
+                    episodeNumber: 5,
+                    title: "Trojan's Horse · Severance",
+                    posterURLString: "prismpreview://ep_severance_s2b5.jpg",
+                    positionSeconds: 1500,
+                    durationSeconds: 2940
+                ),
+                WatchProgressRecord(
+                    streamID: "mock-series-shogun-s1e4",
+                    sourceID: MockData.sourceID,
+                    kind: .series,
+                    seriesKey: "\(MockData.sourceID)_ser_shogun",
+                    seasonNumber: 1,
+                    episodeNumber: 4,
+                    title: "Sekiz Katlı Çit · Shōgun",
+                    posterURLString: "prismpreview://ep_shogun_s1b4.jpg",
+                    positionSeconds: 1200,
+                    durationSeconds: 3060
                 )
             ]
             for progress in demoProgressRecords {
@@ -151,23 +167,36 @@ final class AppContainer {
             }
             let demoDownloads: [OfflineDownloadRecord] = [
                 OfflineDownloadRecord(
+                    streamID: "mock-movie-oppenheimer",
+                    sourceID: MockData.sourceID,
+                    kind: .movie,
+                    title: "Oppenheimer",
+                    sourceURLString: "https://example.invalid/movie/oppenheimer.mkv",
+                    posterURLString: "prismpreview://still_oppenheimer.jpg",
+                    fileSizeBytes: 2_800_000_000,
+                    progress: 0.64,
+                    state: .downloading
+                ),
+                OfflineDownloadRecord(
                     streamID: "mock-movie-dune2",
                     sourceID: MockData.sourceID,
                     kind: .movie,
                     title: "Dune: Çöl Gezegeni Bölüm İki",
                     sourceURLString: "https://example.invalid/movie/dune2.mkv",
+                    posterURLString: "prismpreview://poster_dune2.jpg",
                     localRelativePath: "mock_dune2.mkv",
                     fileSizeBytes: 4_820_000_000,
                     progress: 1.0,
                     state: .completed
                 ),
                 OfflineDownloadRecord(
-                    streamID: "mock-movie-oppenheimer",
+                    streamID: "mock-movie-interstellar",
                     sourceID: MockData.sourceID,
                     kind: .movie,
-                    title: "Oppenheimer",
-                    sourceURLString: "https://example.invalid/movie/oppenheimer.mkv",
-                    localRelativePath: "mock_oppenheimer.mkv",
+                    title: "Interstellar",
+                    sourceURLString: "https://example.invalid/movie/interstellar.mkv",
+                    posterURLString: "prismpreview://poster_interstellar.jpg",
+                    localRelativePath: "mock_interstellar.mkv",
                     fileSizeBytes: 3_650_000_000,
                     progress: 1.0,
                     state: .completed
@@ -178,6 +207,7 @@ final class AppContainer {
                     kind: .movie,
                     title: "Blade Runner 2049",
                     sourceURLString: "https://example.invalid/movie/br2049.mkv",
+                    posterURLString: "prismpreview://poster_bladerunner2049.jpg",
                     localRelativePath: "mock_br2049.mkv",
                     fileSizeBytes: 4_120_000_000,
                     progress: 1.0,
@@ -192,8 +222,9 @@ final class AppContainer {
                     episodeNumber: 4,
                     title: "Severance — 4. Bölüm: Woe's Hollow",
                     sourceURLString: "https://example.invalid/series/severance_s02e04.mkv",
+                    posterURLString: "prismpreview://poster_severance.jpg",
                     localRelativePath: "mock_sev_s2e4.mkv",
-                    fileSizeBytes: 1_450_000_000,
+                    fileSizeBytes: 2_050_000_000,
                     progress: 1.0,
                     state: .completed
                 ),
@@ -206,8 +237,9 @@ final class AppContainer {
                     episodeNumber: 5,
                     title: "Severance — 5. Bölüm: Trojan's Horse",
                     sourceURLString: "https://example.invalid/series/severance_s02e05.mkv",
+                    posterURLString: "prismpreview://poster_severance.jpg",
                     localRelativePath: "mock_sev_s2e5.mkv",
-                    fileSizeBytes: 1_520_000_000,
+                    fileSizeBytes: 2_050_000_000,
                     progress: 1.0,
                     state: .completed
                 ),
@@ -220,8 +252,9 @@ final class AppContainer {
                     episodeNumber: 1,
                     title: "Silo — 1. Bölüm: The Engineer",
                     sourceURLString: "https://example.invalid/series/silo_s02e01.mkv",
+                    posterURLString: "prismpreview://series_silo.jpg",
                     localRelativePath: "mock_silo_s2e1.mkv",
-                    fileSizeBytes: 1_280_000_000,
+                    fileSizeBytes: 1_200_000_000,
                     progress: 1.0,
                     state: .completed
                 )

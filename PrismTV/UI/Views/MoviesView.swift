@@ -84,7 +84,7 @@ public struct MoviesView: View {
                 .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: PrismSpacing.section) {
+                VStack(alignment: .leading, spacing: 22) {
                     if !heroMovies.isEmpty {
                         editorialPosterStageHero
                     } else {
@@ -141,7 +141,7 @@ public struct MoviesView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: isLandscapeCompact ? 256 : 544)
+            .frame(height: isLandscapeCompact ? 248 : 464)
 
             if heroMovies.count > 1 {
                 HStack(spacing: 6) {
@@ -175,13 +175,14 @@ public struct MoviesView: View {
                 .padding(.top, 46)
                 .padding(.bottom, 10)
             } else {
-                VStack(spacing: 14) {
-                    heroPosterButton(for: item, width: 206, height: 308, cornerRadius: PrismRadii.lg)
+                VStack(spacing: 10) {
+                    heroPosterButton(for: item, width: 184, height: 274, cornerRadius: PrismRadii.lg)
                     heroInfoBlock(for: item, alignment: .center)
                         .padding(.horizontal, 28)
                     heroPlayButton(for: item)
                 }
-                .padding(.bottom, 8)
+                .padding(.top, 44)
+                .padding(.bottom, 4)
             }
         }
     }
@@ -240,7 +241,7 @@ public struct MoviesView: View {
 
     private func heroInfoBlock(for item: StreamItem, alignment: HorizontalAlignment) -> some View {
         let textAlignment: TextAlignment = alignment == .center ? .center : .leading
-        return VStack(alignment: alignment, spacing: 6) {
+        return VStack(alignment: alignment, spacing: 4) {
             Text(item.cleanTitle)
                 .font(PrismTypography.headlineMedium)
                 .foregroundStyle(PrismColors.textPrimary)
@@ -258,7 +259,6 @@ public struct MoviesView: View {
                     .foregroundStyle(PrismColors.textSecondary.opacity(0.85))
                     .multilineTextAlignment(textAlignment)
                     .lineLimit(2)
-                    .padding(.top, 2)
             }
         }
     }
@@ -300,9 +300,10 @@ public struct MoviesView: View {
                                 PrismPosterArtwork(
                                     urlString: record.posterURLString,
                                     title: record.title,
-                                    cornerRadius: 0
+                                    cornerRadius: 0,
+                                    showsMonogram: false
                                 )
-                                .frame(width: 242, height: 106)
+                                .frame(width: 242, height: 108)
                                 .clipped()
 
                                 GeometryReader { proxy in

@@ -56,7 +56,7 @@ public struct SeriesView: View {
                 .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: PrismSpacing.section) {
+                VStack(alignment: .leading, spacing: 20) {
                     if let hero = heroSeries {
                         episodeFirstHero(hero)
                     } else {
@@ -126,10 +126,10 @@ public struct SeriesView: View {
                     endPoint: .bottom
                 )
             }
-            .frame(height: isLandscapeCompact ? 236 : 448)
+            .frame(height: isLandscapeCompact ? 224 : 360)
             .clipped()
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(series.title)
                     .font(PrismTypography.headlineLarge)
                     .foregroundStyle(PrismColors.textPrimary)
@@ -138,13 +138,6 @@ public struct SeriesView: View {
                 Text(seriesHeroMetadata(series))
                     .font(PrismTypography.labelMedium)
                     .foregroundStyle(PrismColors.textSecondary)
-
-                if let synopsis = series.synopsis, !synopsis.isEmpty {
-                    Text(synopsis)
-                        .font(PrismTypography.bodyMedium)
-                        .foregroundStyle(PrismColors.textSecondary)
-                        .lineLimit(isLandscapeCompact ? 1 : 2)
-                }
 
                 HStack(spacing: 10) {
                     let activeProgress = viewModel.continueWatchingEpisodes.first(where: { $0.seriesKey == series.id })
@@ -210,6 +203,7 @@ public struct SeriesView: View {
                     }
                     .buttonStyle(PrismScaleButtonStyle())
                     .accessibilityLabel("Bölümler ve Bilgi")
+                    .accessibilityIdentifier("series_hero_info_button")
                 }
                 .padding(.top, 4)
             }
@@ -252,7 +246,8 @@ public struct SeriesView: View {
                                     PrismPosterArtwork(
                                         urlString: record.posterURLString,
                                         title: record.title,
-                                        cornerRadius: 0
+                                        cornerRadius: 0,
+                                        showsMonogram: false
                                     )
                                     .frame(width: 242, height: 108)
                                     .clipped()

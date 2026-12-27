@@ -96,6 +96,11 @@ public final class DetailViewModel {
             similarMovies = candidates.filter { $0.id != item.id }
         }
         tmdbEnrichment = await tmdbTask
+        #if DEBUG
+        if tmdbEnrichment == nil && ProcessInfo.processInfo.arguments.contains("-UITesting") && item.id == "mock-movie-dune2" {
+            tmdbEnrichment = MockData.dune2Enrichment
+        }
+        #endif
     }
 
     public func loadSeries(_ summary: SeriesSummary, sourceID: String) async {

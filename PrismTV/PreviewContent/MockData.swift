@@ -6,6 +6,10 @@ import Foundation
 public enum MockData {
     public static let sourceID = "preview-source-1"
 
+    private static func previewArt(_ filename: String) -> String {
+        "prismpreview://\(filename)"
+    }
+
     public static let sampleStats = CatalogStats(
         liveCount: 2108,
         movieCount: 46348,
@@ -13,17 +17,46 @@ public enum MockData {
         episodeCount: 177783
     )
 
+    public static let dune2Enrichment = TMDBEnrichment(
+        tmdbID: 693134,
+        backdropURL: previewArt("hero_dune2.jpg"),
+        posterURL: previewArt("poster_dune2.jpg"),
+        synopsis: "Paul Atreides, Chani ve Fremen halkıyla güçlerini birleştirerek ailesini yok eden komploculara karşı intikam savaşına hazırlanır. Sevdiği kadın ile evrenin kaderi arasında bir seçim yapmak zorundadır.",
+        rating: 8.8,
+        cast: [
+            TMDBCastMember(
+                id: 1190668,
+                name: "Timothée Chalamet",
+                character: "Paul Atreides",
+                profileURL: previewArt("actor_chalamet.jpg")
+            ),
+            TMDBCastMember(
+                id: 505710,
+                name: "Zendaya",
+                character: "Chani",
+                profileURL: previewArt("actor_zendaya.jpg")
+            ),
+            TMDBCastMember(
+                id: 933238,
+                name: "Rebecca Ferguson",
+                character: "Lady Jessica",
+                profileURL: previewArt("actor_ferguson.jpg")
+            )
+        ]
+    )
+
     public static let liveChannels: [StreamItem] = [
         StreamItem(
             id: "mock-live-trt1",
             sourceID: sourceID,
             kind: .live,
-            name: "TR: TRT 1 4K",
+            name: "TR: TRT 1 4K [Dune]",
             cleanTitle: "TRT 1 4K",
             groupTitle: "TR ⚡️ Ulusal [ QHD ]",
             cleanGroupTitle: "Ulusal",
             streamURL: "https://example.invalid/live/trt1.ts",
-            logoURL: nil,
+            logoURL: previewArt("logo_trt1.jpg"),
+            backdropURL: previewArt("live_trt1_4k.jpg"),
             tvgID: "trt1.tr",
             quality: .uhd4K,
             containerFormat: .mpegTS,
@@ -33,46 +66,79 @@ public enum MockData {
             id: "mock-live-bein1",
             sourceID: sourceID,
             kind: .live,
-            name: "TR: beIN SPORTS 1 HD",
+            name: "TR: beIN SPORTS 1 4K",
             cleanTitle: "beIN SPORTS 1",
             groupTitle: "TR ⚡️ Spor",
             cleanGroupTitle: "Spor",
             streamURL: "https://example.invalid/live/bein1.ts",
-            logoURL: nil,
+            logoURL: previewArt("logo_beinsports.jpg"),
+            backdropURL: previewArt("live_bein_sports.jpg"),
             tvgID: "bein1.tr",
-            quality: .fhd,
+            quality: .uhd4K,
             containerFormat: .mpegTS,
             addedOrder: 1
         ),
         StreamItem(
-            id: "mock-live-ntv",
+            id: "mock-live-atv",
             sourceID: sourceID,
             kind: .live,
-            name: "TR: NTV HD",
-            cleanTitle: "NTV",
-            groupTitle: "TR ⚡️ Haber",
-            cleanGroupTitle: "Haber",
-            streamURL: "https://example.invalid/live/ntv.ts",
-            logoURL: nil,
-            tvgID: "ntv.tr",
+            name: "TR: ATV HD",
+            cleanTitle: "ATV HD",
+            groupTitle: "TR ⚡️ Ulusal",
+            cleanGroupTitle: "Ulusal",
+            streamURL: "https://example.invalid/live/atv.ts",
+            logoURL: previewArt("logo_atv.jpg"),
+            backdropURL: previewArt("live_ntv.jpg"),
+            tvgID: "atv.tr",
             quality: .hd,
             containerFormat: .mpegTS,
             addedOrder: 2
         ),
         StreamItem(
+            id: "mock-live-show",
+            sourceID: sourceID,
+            kind: .live,
+            name: "TR: Show TV HD",
+            cleanTitle: "Show TV",
+            groupTitle: "TR ⚡️ Ulusal",
+            cleanGroupTitle: "Ulusal",
+            streamURL: "https://example.invalid/live/showtv.ts",
+            logoURL: previewArt("logo_showtv.jpg"),
+            tvgID: "showtv.tr",
+            quality: .hd,
+            containerFormat: .mpegTS,
+            addedOrder: 3
+        ),
+        StreamItem(
             id: "mock-live-natgeo",
             sourceID: sourceID,
             kind: .live,
-            name: "National Geographic 4K",
+            name: "National Geographic HD",
             cleanTitle: "National Geographic",
             groupTitle: "TR ⚡️ Belgesel",
             cleanGroupTitle: "Belgesel",
             streamURL: "https://example.invalid/live/natgeo.ts",
-            logoURL: nil,
+            logoURL: previewArt("logo_natgeo.jpg"),
             tvgID: "natgeo.tr",
+            quality: .hd,
+            containerFormat: .mpegTS,
+            addedOrder: 4
+        ),
+        StreamItem(
+            id: "mock-live-sinematv",
+            sourceID: sourceID,
+            kind: .live,
+            name: "TR: Sinema TV 4K [Dune]",
+            cleanTitle: "Sinema TV 4K",
+            groupTitle: "TR ⚡️ Sinema",
+            cleanGroupTitle: "Sinema",
+            streamURL: "https://example.invalid/live/sinematv.ts",
+            logoURL: previewArt("logo_sinematv.jpg"),
+            backdropURL: previewArt("hero_dune2.jpg"),
+            tvgID: "sinematv.tr",
             quality: .uhd4K,
             containerFormat: .mpegTS,
-            addedOrder: 3
+            addedOrder: 5
         )
     ]
 
@@ -81,32 +147,33 @@ public enum MockData {
         let trtCurrent = EPGProgram(
             id: "epg-1",
             channelTvgID: "trt1.tr",
-            title: "Ana Haber Bülteni",
-            descriptionText: "Günün öne çıkan gelişmeleri canlı yayında.",
-            startDate: now.addingTimeInterval(-1800),
-            endDate: now.addingTimeInterval(1800)
+            title: "Mehmed: Fetihler Sultanı",
+            descriptionText: "Tarihi yapım yeni bölümüyle canlı yayında.",
+            startDate: now.addingTimeInterval(-3600),
+            endDate: now.addingTimeInterval(2400)
         )
         let trtNext = EPGProgram(
             id: "epg-2",
             channelTvgID: "trt1.tr",
-            title: "Gönül Dağı",
-            descriptionText: "Yeni bölüm.",
-            startDate: now.addingTimeInterval(1800),
-            endDate: now.addingTimeInterval(7200)
+            title: "Ana Haber Bülteni",
+            descriptionText: "Günün öne çıkan gelişmeleri.",
+            startDate: now.addingTimeInterval(2400),
+            endDate: now.addingTimeInterval(6000)
         )
         let beinCurrent = EPGProgram(
             id: "epg-3",
             channelTvgID: "bein1.tr",
-            title: "Süper Lig Özel: Maç Önü",
-            startDate: now.addingTimeInterval(-900),
+            title: "Galatasaray – Fenerbahçe",
+            descriptionText: "Süper Lig derbisi 4K HDR canlı yayın.",
+            startDate: now.addingTimeInterval(-2700),
             endDate: now.addingTimeInterval(2700)
         )
         let beinNext = EPGProgram(
             id: "epg-4",
             channelTvgID: "bein1.tr",
-            title: "Haftanın Karşılaşması",
+            title: "90+1 Maç Özeti",
             startDate: now.addingTimeInterval(2700),
-            endDate: now.addingTimeInterval(9000)
+            endDate: now.addingTimeInterval(7200)
         )
         return [
             "trt1.tr": ChannelEPGPair(current: trtCurrent, next: trtNext),
@@ -124,13 +191,72 @@ public enum MockData {
             groupTitle: "TR/Film ⚡️ Bilim Kurgu",
             cleanGroupTitle: "Bilim Kurgu",
             streamURL: "https://example.invalid/movie/dune2.mkv",
+            logoURL: previewArt("poster_dune2.jpg"),
+            backdropURL: previewArt("hero_dune2.jpg"),
             quality: .uhd4K,
             containerFormat: .mkv,
             year: 2024,
             rating: 8.8,
-            synopsis: "Paul Atreides, ailesini yok eden komploculara karşı intikam savaşında Chani ve Fremenlerle güçlerini birleştirir.",
+            synopsis: "Paul Atreides, Chani ve Fremen halkıyla birleşerek ailesini yok edenlere karşı intikam yolculuğuna çıkar. Sevdiği kadın ile evrenin kaderi arasında kritik bir seçim yapmak zorundadır.",
             durationSeconds: 9960,
             addedOrder: 10
+        ),
+        StreamItem(
+            id: "mock-movie-dune1",
+            sourceID: sourceID,
+            kind: .movie,
+            name: "Dune (2021)",
+            cleanTitle: "Dune",
+            groupTitle: "TR/Film ⚡️ Bilim Kurgu",
+            cleanGroupTitle: "Bilim Kurgu",
+            streamURL: "https://example.invalid/movie/dune1.mkv",
+            logoURL: previewArt("poster_dune1.jpg"),
+            backdropURL: previewArt("hero_dune2.jpg"),
+            quality: .uhd4K,
+            containerFormat: .mkv,
+            year: 2021,
+            rating: 8.0,
+            synopsis: "Evrenin en tehlikeli gezegeni Arrakis'in koruyuculuğunu üstlenen Atreides Hanesi büyük bir ihanete uğrar.",
+            durationSeconds: 9300,
+            addedOrder: 11
+        ),
+        StreamItem(
+            id: "mock-movie-br2049",
+            sourceID: sourceID,
+            kind: .movie,
+            name: "Blade Runner 2049 (2017) [Dune]",
+            cleanTitle: "Blade Runner 2049",
+            groupTitle: "TR/Film ⚡️ Bilim Kurgu",
+            cleanGroupTitle: "Bilim Kurgu",
+            streamURL: "https://example.invalid/movie/br2049.mkv",
+            logoURL: previewArt("poster_bladerunner2049.jpg"),
+            backdropURL: previewArt("still_thebatman.jpg"),
+            quality: .uhd4K,
+            containerFormat: .mkv,
+            year: 2017,
+            rating: 8.5,
+            synopsis: "Genç Blade Runner K, toplumu kaosa sürükleyebilecek kadim bir sırrı ortaya çıkarır ve eski avcı Rick Deckard'ı aramaya başlar.",
+            durationSeconds: 9840,
+            addedOrder: 12
+        ),
+        StreamItem(
+            id: "mock-movie-arrival",
+            sourceID: sourceID,
+            kind: .movie,
+            name: "Arrival (2016) [Dune]",
+            cleanTitle: "Arrival",
+            groupTitle: "TR/Film ⚡️ Bilim Kurgu",
+            cleanGroupTitle: "Bilim Kurgu",
+            streamURL: "https://example.invalid/movie/arrival.mkv",
+            logoURL: previewArt("poster_arrival.jpg"),
+            backdropURL: previewArt("still_arrival.jpg"),
+            quality: .uhd4K,
+            containerFormat: .mkv,
+            year: 2016,
+            rating: 8.1,
+            synopsis: "Dünyanın farklı noktalarına inen gizemli uzay gemileriyle iletişim kurmak için dilbilimci Louise Banks görevlendirilir.",
+            durationSeconds: 6960,
+            addedOrder: 13
         ),
         StreamItem(
             id: "mock-movie-interstellar",
@@ -141,13 +267,15 @@ public enum MockData {
             groupTitle: "TR/Film ⚡️ Bilim Kurgu",
             cleanGroupTitle: "Bilim Kurgu",
             streamURL: "https://example.invalid/movie/interstellar.mkv",
+            logoURL: previewArt("poster_interstellar.jpg"),
+            backdropURL: previewArt("still_interstellar.jpg"),
             quality: .uhd4K,
             containerFormat: .mkv,
             year: 2014,
             rating: 8.7,
             synopsis: "Bir grup kaşif, insanlığın geleceğini kurtarmak için solucan deliğinden yıldızlararası yolculuğa çıkar.",
             durationSeconds: 10140,
-            addedOrder: 11
+            addedOrder: 14
         ),
         StreamItem(
             id: "mock-movie-oppenheimer",
@@ -158,28 +286,15 @@ public enum MockData {
             groupTitle: "TR/Film ⚡️ Dram Filmleri",
             cleanGroupTitle: "Dram Filmleri",
             streamURL: "https://example.invalid/movie/oppenheimer.mkv",
+            logoURL: previewArt("still_oppenheimer.jpg"),
+            backdropURL: previewArt("still_oppenheimer.jpg"),
             quality: .fhd,
             containerFormat: .mkv,
             year: 2023,
             rating: 8.6,
+            synopsis: "Teorik fizikçi J. Robert Oppenheimer'ın Manhattan Projesi kapsamındaki çalışmaları ve dünyayı değiştiren kararları anlatılıyor.",
             durationSeconds: 10800,
-            addedOrder: 12
-        ),
-        StreamItem(
-            id: "mock-movie-br2049",
-            sourceID: sourceID,
-            kind: .movie,
-            name: "Blade Runner 2049 (2017)",
-            cleanTitle: "Blade Runner 2049",
-            groupTitle: "TR/Film ⚡️ Bilim Kurgu",
-            cleanGroupTitle: "Bilim Kurgu",
-            streamURL: "https://example.invalid/movie/br2049.mkv",
-            quality: .uhd4K,
-            containerFormat: .mkv,
-            year: 2017,
-            rating: 8.5,
-            durationSeconds: 9840,
-            addedOrder: 13
+            addedOrder: 15
         )
     ]
 
@@ -188,23 +303,27 @@ public enum MockData {
             id: "\(sourceID)_ser_severance",
             title: "Severance",
             groupTitle: "Apple TV+",
+            posterURL: previewArt("poster_severance.jpg"),
+            backdropURL: previewArt("hero_severance.jpg"),
             seasonCount: 2,
-            episodeCount: 19,
+            episodeCount: 10,
             year: 2025,
             rating: 8.7,
-            synopsis: "Lumon Industries çalışanları iş ve özel yaşam anılarını cerrahi bir işlemle birbirinden ayırır.",
+            synopsis: "Mark Scout, iş ve özel yaşam anıları cerrahi olarak birbirinden ayrılmış çalışanlardan oluşan bir ekibe liderlik eder. İş yerindeki gizem derinleştikçe gerçeklerle yüzleşir.",
             platformTag: "Apple TV+"
         ),
         SeriesSummary(
-            id: "\(sourceID)_ser_barry",
-            title: "Barry",
-            groupTitle: "HBO-MAX",
-            seasonCount: 4,
-            episodeCount: 32,
-            year: 2023,
-            rating: 8.4,
-            synopsis: "Orta Batı'dan gelen eski bir tetikçi, Los Angeles'ta tiyatro sahnesiyle tanışınca hayatını değiştirmek ister.",
-            platformTag: "HBO-MAX"
+            id: "\(sourceID)_ser_shogun",
+            title: "Shōgun",
+            groupTitle: "Netflix",
+            posterURL: previewArt("ep_shogun_s1b4.jpg"),
+            backdropURL: previewArt("ep_shogun_s1b4.jpg"),
+            seasonCount: 1,
+            episodeCount: 10,
+            year: 2024,
+            rating: 8.9,
+            synopsis: "17. yüzyıl Japonya'sında güç mücadelesi içindeki Lord Yoshii Toranaga ile karaya vuran İngiliz denizci John Blackthorne'un kesişen kaderi.",
+            platformTag: "Netflix"
         )
     ]
 
@@ -243,10 +362,12 @@ public enum MockData {
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
             streamURL: "https://example.invalid/series/severance_s01e01.mkv",
+            logoURL: previewArt("poster_severance.jpg"),
+            backdropURL: previewArt("hero_severance.jpg"),
             containerFormat: .mkv,
             year: 2022,
             rating: 8.7,
-            synopsis: "Mark Scout, Lumon Industries'in ayrılmış katında yeni bir ekip üyesini karşılar.",
+            synopsis: "Mark Scout, iş ve özel yaşam anıları cerrahi olarak birbirinden ayrılmış çalışanlardan oluşan bir ekibe liderlik eder. İş yerindeki gizem derinleştikçe gerçeklerle yüzleşir.",
             seriesKey: "\(sourceID)_ser_severance",
             seasonNumber: 1,
             episodeNumber: 1,
@@ -262,6 +383,8 @@ public enum MockData {
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
             streamURL: "https://example.invalid/series/severance_s01e02.mkv",
+            logoURL: previewArt("ep_severance_s2b3.jpg"),
+            backdropURL: previewArt("hero_severance.jpg"),
             containerFormat: .mkv,
             year: 2022,
             rating: 8.7,
@@ -273,23 +396,46 @@ public enum MockData {
             addedOrder: 21
         ),
         StreamItem(
-            id: "mock-series-severance-s2e1",
+            id: "mock-series-severance-s2e2",
             sourceID: sourceID,
             kind: .series,
-            name: "Severance S02E01 — Hello, Ms. Cobel",
+            name: "Severance S02E02 — Goodbye, Mrs. Selvig",
             cleanTitle: "Severance",
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
-            streamURL: "https://example.invalid/series/severance_s02e01.mkv",
+            streamURL: "https://example.invalid/series/severance_s02e02.mkv",
+            logoURL: previewArt("ep_severance_s2b2.jpg"),
+            backdropURL: previewArt("hero_severance.jpg"),
             containerFormat: .mkv,
             year: 2025,
             rating: 8.7,
-            synopsis: "Mark, MDR katına geri döndüğünde beklenmedik değişimlerle karşılaşır.",
+            synopsis: "Dışarıdaki Mark, büyük şokun ardından hayatının anlamını sorgularken Lumon yönetimi hasarı kontrol altına almaya çalışır.",
             seriesKey: "\(sourceID)_ser_severance",
             seasonNumber: 2,
-            episodeNumber: 1,
-            durationSeconds: 3300,
+            episodeNumber: 2,
+            durationSeconds: 2880,
             addedOrder: 22
+        ),
+        StreamItem(
+            id: "mock-series-severance-s2e3",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Severance S02E03 — Who Is Alive?",
+            cleanTitle: "Severance",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/severance_s02e03.mkv",
+            logoURL: previewArt("ep_severance_s2b3.jpg"),
+            backdropURL: previewArt("hero_severance.jpg"),
+            containerFormat: .mkv,
+            year: 2025,
+            rating: 8.7,
+            synopsis: "Mark ve Helly geçmişe dair yeni bir ipucu keşfederken Irving kendi teorilerinin peşine düşer.",
+            seriesKey: "\(sourceID)_ser_severance",
+            seasonNumber: 2,
+            episodeNumber: 3,
+            durationSeconds: 3000,
+            addedOrder: 23
         ),
         StreamItem(
             id: "mock-series-severance-s2e4",
@@ -300,15 +446,17 @@ public enum MockData {
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
             streamURL: "https://example.invalid/series/severance_s02e04.mkv",
+            logoURL: previewArt("ep_severance_s2b4.jpg"),
+            backdropURL: previewArt("hero_severance.jpg"),
             containerFormat: .mkv,
             year: 2025,
             rating: 8.7,
-            synopsis: "Kış ortasında düzenlenen zorlu saha etkinliği ekip arasındaki güven sınırlarını zorlar.",
+            synopsis: "Ekip, karla kaplı ormanda düzenlenen gizemli bir şirket dışı etkinlikte hiç beklemedikleri bir gerçekle karşı karşıya kalır.",
             seriesKey: "\(sourceID)_ser_severance",
             seasonNumber: 2,
             episodeNumber: 4,
-            durationSeconds: 3060,
-            addedOrder: 23
+            durationSeconds: 3120,
+            addedOrder: 24
         ),
         StreamItem(
             id: "mock-series-severance-s2e5",
@@ -319,34 +467,38 @@ public enum MockData {
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
             streamURL: "https://example.invalid/series/severance_s02e05.mkv",
+            logoURL: previewArt("ep_severance_s2b5.jpg"),
+            backdropURL: previewArt("hero_severance.jpg"),
             containerFormat: .mkv,
             year: 2025,
             rating: 8.7,
-            synopsis: "Lumon Industries çalışanları iş ve özel yaşam anılarını cerrahi bir işlemle birbirinden ayırır.",
+            synopsis: "Ekibin arasındaki gerilim artarken Mark, Dış Dünya'daki izlerin peşine düşer. Lumon katında yeni bir protokol devreye alınır.",
             seriesKey: "\(sourceID)_ser_severance",
             seasonNumber: 2,
             episodeNumber: 5,
             durationSeconds: 2940,
-            addedOrder: 24
+            addedOrder: 25
         ),
         StreamItem(
-            id: "mock-series-barry-s4e8",
+            id: "mock-series-shogun-s1e4",
             sourceID: sourceID,
             kind: .series,
-            name: "Barry S04E08 — wow",
-            cleanTitle: "Barry",
-            groupTitle: "HBO-MAX",
-            cleanGroupTitle: "HBO-MAX",
-            streamURL: "https://example.invalid/series/barry_s04e08.mkv",
+            name: "Shōgun S01E04 — Sekiz Katlı Çit",
+            cleanTitle: "Shōgun",
+            groupTitle: "Netflix",
+            cleanGroupTitle: "Netflix",
+            streamURL: "https://example.invalid/series/shogun_s01e04.mkv",
+            logoURL: previewArt("ep_shogun_s1b4.jpg"),
+            backdropURL: previewArt("ep_shogun_s1b4.jpg"),
             containerFormat: .mkv,
-            year: 2023,
-            rating: 8.4,
-            synopsis: "Orta Batı'dan gelen eski bir tetikçi, Los Angeles'ta tiyatro sahnesiyle tanışınca hayatını değiştirmek ister.",
-            seriesKey: "\(sourceID)_ser_barry",
-            seasonNumber: 4,
-            episodeNumber: 8,
-            durationSeconds: 2100,
-            addedOrder: 25
+            year: 2024,
+            rating: 8.9,
+            synopsis: "Blackthorne Ajiro köyünde yeni görevine hazırlanırken Toranaga yaklaşan çatışmaya karşı stratejisini kurar.",
+            seriesKey: "\(sourceID)_ser_shogun",
+            seasonNumber: 1,
+            episodeNumber: 4,
+            durationSeconds: 3360,
+            addedOrder: 26
         ),
         StreamItem(
             id: "mock-series-silo-s2e1",
@@ -357,6 +509,8 @@ public enum MockData {
             groupTitle: "Apple TV+",
             cleanGroupTitle: "Apple TV+",
             streamURL: "https://example.invalid/series/silo_s02e01.mkv",
+            logoURL: previewArt("series_silo.jpg"),
+            backdropURL: previewArt("series_silo.jpg"),
             containerFormat: .mkv,
             year: 2024,
             rating: 8.1,
@@ -365,26 +519,70 @@ public enum MockData {
             seasonNumber: 2,
             episodeNumber: 1,
             durationSeconds: 3120,
-            addedOrder: 26
+            addedOrder: 27
         ),
         StreamItem(
-            id: "mock-series-tlou-s1e1",
+            id: "mock-series-bear-s3e1",
             sourceID: sourceID,
             kind: .series,
-            name: "The Last of Us S01E01 — When You're Lost in the Darkness",
-            cleanTitle: "The Last of Us",
-            groupTitle: "HBO-MAX",
-            cleanGroupTitle: "HBO-MAX",
-            streamURL: "https://example.invalid/series/tlou_s01e01.mkv",
+            name: "The Bear S03E01 — Tomorrow",
+            cleanTitle: "The Bear",
+            groupTitle: "Netflix",
+            cleanGroupTitle: "Netflix",
+            streamURL: "https://example.invalid/series/bear_s03e01.mkv",
+            logoURL: previewArt("series_bear.jpg"),
+            backdropURL: previewArt("series_bear.jpg"),
+            containerFormat: .mkv,
+            year: 2024,
+            rating: 8.6,
+            synopsis: "Carmy ve ekibi Chicago'nun en seçkin restoranını açtıktan sonra mutfaktaki mükemmeliyetçilikle yüzleşir.",
+            seriesKey: "\(sourceID)_ser_bear",
+            seasonNumber: 3,
+            episodeNumber: 1,
+            durationSeconds: 2280,
+            addedOrder: 28
+        ),
+        StreamItem(
+            id: "mock-series-tedlasso-s3e1",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Ted Lasso S03E01 — Smells Like Mean Spirit",
+            cleanTitle: "Ted Lasso",
+            groupTitle: "Apple TV+",
+            cleanGroupTitle: "Apple TV+",
+            streamURL: "https://example.invalid/series/tedlasso_s03e01.mkv",
+            logoURL: previewArt("series_tedlasso.jpg"),
+            backdropURL: previewArt("series_tedlasso.jpg"),
             containerFormat: .mkv,
             year: 2023,
             rating: 8.8,
-            synopsis: "Modern uygarlığın çöküşünden yirmi yıl sonra Joel, genç Ellie'yi karantina bölgesinden çıkarmakla görevlendirilir.",
-            seriesKey: "\(sourceID)_ser_tlou",
-            seasonNumber: 1,
+            synopsis: "AFC Richmond Premier Lig'e geri dönerken Ted ve ekibi yeni sezona iyimserlikle hazırlanır.",
+            seriesKey: "\(sourceID)_ser_tedlasso",
+            seasonNumber: 3,
             episodeNumber: 1,
-            durationSeconds: 4860,
-            addedOrder: 27
+            durationSeconds: 2700,
+            addedOrder: 29
+        ),
+        StreamItem(
+            id: "mock-series-sahsiyet-s2e1",
+            sourceID: sourceID,
+            kind: .series,
+            name: "Şahsiyet S02E01 — Başlangıç",
+            cleanTitle: "Şahsiyet",
+            groupTitle: "Yerli Diziler",
+            cleanGroupTitle: "Yerli Diziler",
+            streamURL: "https://example.invalid/series/sahsiyet_s02e01.mkv",
+            logoURL: previewArt("series_sahsiye.jpg"),
+            backdropURL: previewArt("series_sahsiye.jpg"),
+            containerFormat: .mkv,
+            year: 2023,
+            rating: 9.0,
+            synopsis: "Agâh Beyoğlu geçmişin karanlık sayfalarıyla yeniden yüzleşmek üzere geri döner.",
+            seriesKey: "\(sourceID)_ser_sahsiyet",
+            seasonNumber: 2,
+            episodeNumber: 1,
+            durationSeconds: 3600,
+            addedOrder: 30
         )
     ]
 
@@ -405,8 +603,8 @@ public enum MockData {
                 channelTvgID: "trt1.tr",
                 title: "Gece Sineması: Anadolu Hikayeleri",
                 descriptionText: "Özel gösterim.",
-                startDate: now.addingTimeInterval(7200),
-                endDate: now.addingTimeInterval(14400)
+                startDate: now.addingTimeInterval(6000),
+                endDate: now.addingTimeInterval(13200)
             )
         )
         result["bein1.tr", default: []].append(
@@ -415,48 +613,74 @@ public enum MockData {
                 channelTvgID: "bein1.tr",
                 title: "Maç Sonu Analizi",
                 descriptionText: "Derbi ve haftanın değerlendirmesi.",
-                startDate: now.addingTimeInterval(9000),
-                endDate: now.addingTimeInterval(14400)
-            )
-        )
-        result["ntv.tr"] = [
-            EPGProgram(
-                id: "epg-ntv-1",
-                channelTvgID: "ntv.tr",
-                title: "Günün Ekonomi Raporu",
-                descriptionText: "Piyasalarda son durum.",
-                startDate: now.addingTimeInterval(-1200),
-                endDate: now.addingTimeInterval(2400)
-            ),
-            EPGProgram(
-                id: "epg-ntv-2",
-                channelTvgID: "ntv.tr",
-                title: "Dünya Gündemi",
-                descriptionText: "Uluslararası gelişmeler.",
-                startDate: now.addingTimeInterval(2400),
-                endDate: now.addingTimeInterval(7200)
-            ),
-            EPGProgram(
-                id: "epg-ntv-3",
-                channelTvgID: "ntv.tr",
-                title: "Belgesel Kuşağı: Uzay",
                 startDate: now.addingTimeInterval(7200),
                 endDate: now.addingTimeInterval(12600)
+            )
+        )
+        result["atv.tr"] = [
+            EPGProgram(
+                id: "epg-atv-1",
+                channelTvgID: "atv.tr",
+                title: "Kuruluş Osman",
+                descriptionText: "Yeni bölüm.",
+                startDate: now.addingTimeInterval(-3600),
+                endDate: now.addingTimeInterval(3600)
+            ),
+            EPGProgram(
+                id: "epg-atv-2",
+                channelTvgID: "atv.tr",
+                title: "Gece Ajansı",
+                startDate: now.addingTimeInterval(3600),
+                endDate: now.addingTimeInterval(7200)
+            )
+        ]
+        result["showtv.tr"] = [
+            EPGProgram(
+                id: "epg-show-1",
+                channelTvgID: "showtv.tr",
+                title: "Kızılcık Şerbeti",
+                descriptionText: "Yeni bölüm.",
+                startDate: now.addingTimeInterval(-2400),
+                endDate: now.addingTimeInterval(3000)
+            ),
+            EPGProgram(
+                id: "epg-show-2",
+                channelTvgID: "showtv.tr",
+                title: "Gece Hattı",
+                startDate: now.addingTimeInterval(3000),
+                endDate: now.addingTimeInterval(6600)
             )
         ]
         result["natgeo.tr"] = [
             EPGProgram(
                 id: "epg-ng-1",
                 channelTvgID: "natgeo.tr",
-                title: "Cosmos: Bilinmeyen Evren",
+                title: "Cosmos: Olası Dünyalar",
                 descriptionText: "Derin uzay keşifleri.",
-                startDate: now.addingTimeInterval(-900),
+                startDate: now.addingTimeInterval(-1200),
                 endDate: now.addingTimeInterval(3600)
             ),
             EPGProgram(
                 id: "epg-ng-2",
                 channelTvgID: "natgeo.tr",
                 title: "Büyük Yapılar",
+                startDate: now.addingTimeInterval(3600),
+                endDate: now.addingTimeInterval(9000)
+            )
+        ]
+        result["sinematv.tr"] = [
+            EPGProgram(
+                id: "epg-sintv-1",
+                channelTvgID: "sinematv.tr",
+                title: "Dune: İlk Bölüm",
+                descriptionText: "4K Sinema Kuşağı.",
+                startDate: now.addingTimeInterval(-1800),
+                endDate: now.addingTimeInterval(3600)
+            ),
+            EPGProgram(
+                id: "epg-sintv-2",
+                channelTvgID: "sinematv.tr",
+                title: "Gece Sineması",
                 startDate: now.addingTimeInterval(3600),
                 endDate: now.addingTimeInterval(9000)
             )
@@ -482,15 +706,15 @@ public final class MockPlayerEngine: PlayerEngineProtocol {
         _ = containerFormat
         snapshot = PlayerSnapshot(
             state: .paused,
-            currentTimeSeconds: isLive ? 0 : (startTimeSeconds > 0 ? startTimeSeconds : 2840),
+            currentTimeSeconds: isLive ? 0 : (startTimeSeconds > 0 ? startTimeSeconds : 4360),
             durationSeconds: isLive ? 0 : 9960,
-            bufferedSeconds: isLive ? 0 : 4200,
+            bufferedSeconds: isLive ? 0 : 6200,
             playbackRate: 1.0,
             isPiPActive: false,
             isPiPPossible: true,
             aspectMode: .fit,
             audioTracks: [
-                MediaTrackOption(id: "tr", displayName: "Türkçe 5.1", languageCode: "tr", isSelected: true),
+                MediaTrackOption(id: "tr", displayName: "Türkçe", languageCode: "tr", isSelected: true),
                 MediaTrackOption(id: "en", displayName: "İngilizce Atmos", languageCode: "en", isSelected: false)
             ],
             subtitleTracks: [
@@ -498,7 +722,7 @@ public final class MockPlayerEngine: PlayerEngineProtocol {
             ],
             videoWidth: 3840,
             videoHeight: 2160,
-            estimatedFPS: 60,
+            estimatedFPS: isLive ? 50 : 24,
             isLive: isLive
         )
         onSnapshotChange?(snapshot)

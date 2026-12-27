@@ -43,6 +43,27 @@ public struct PlayerOverlayView: View {
             VideoSurfaceView(engine: viewModel.engine, aspectMode: snap.aspectMode)
                 .ignoresSafeArea()
                 .overlay {
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("-UITesting"),
+                       let art = viewModel.currentItem?.backdropURL ?? viewModel.currentItem?.logoURL,
+                       let url = URL(string: art),
+                       !art.isEmpty {
+                        ZStack {
+                            CachedAsyncImage(url: url) { image in
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                            } placeholder: {
+                                Color.clear
+                            }
+                            Color.black.opacity(0.18)
+                        }
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                    }
+                    #endif
+                }
+                .overlay {
                     GeometryReader { proxy in
                         Color.clear
                             .contentShape(Rectangle())
@@ -322,10 +343,12 @@ public struct PlayerOverlayView: View {
                             .font(PrismTypography.monoBadge)
                             .foregroundStyle(PrismColors.textSecondary)
                             .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
+                .layoutPriority(1)
 
-                Spacer(minLength: 12)
+                Spacer(minLength: 8)
 
                 HStack(spacing: 4) {
                     if snap.isPiPPossible {
@@ -337,7 +360,9 @@ public struct PlayerOverlayView: View {
                     AirPlayRouteButton()
                         .frame(width: 34, height: 34)
 
-                    compactSleepTimerMenu
+                    if !isCompactPortrait {
+                        compactSleepTimerMenu
+                    }
 
                     capsuleBarButton("lock.open", label: "Ekranı Kilitle") {
                         withAnimation(PrismMotion.surfaceSpring) {
@@ -569,9 +594,10 @@ public struct PlayerOverlayView: View {
                         PrismPosterArtwork(
                             urlString: item.logoURL,
                             title: item.cleanTitle,
-                            cornerRadius: 8
+                            cornerRadius: 14
                         )
-                        .frame(width: 38, height: 26)
+                        .frame(width: 28, height: 28)
+                        .clipShape(Circle())
 
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {

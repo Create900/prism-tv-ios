@@ -81,6 +81,8 @@ public struct SettingsView: View {
                     appearancePrivacySection
 
                     storageAndBackupSection
+
+                    advancedSettingsSection
                 }
                 .padding(.horizontal, PrismSpacing.pageMargin)
                 .padding(.bottom, 44)
@@ -388,15 +390,6 @@ public struct SettingsView: View {
                     .font(PrismTypography.titleMedium)
                     .foregroundStyle(PrismColors.textPrimary)
                 Spacer()
-                Text(engineAvailabilityLabel)
-                    .font(PrismTypography.labelSmall)
-                    .foregroundStyle((HybridPlayerEngine.isVLCLinked || HybridPlayerEngine.isKSPlayerLinked) ? PrismColors.primaryAccent : PrismColors.textMuted)
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-
-            HStack {
-                Spacer()
                 Picker("", selection: $enginePreferenceRaw) {
                     ForEach(PlayerEnginePreference.availableCases, id: \.rawValue) { pref in
                         Text(pref.displayName).tag(pref.rawValue)
@@ -407,12 +400,12 @@ public struct SettingsView: View {
                 .tint(PrismColors.textSecondary)
             }
             .padding(.horizontal, 14)
-            .padding(.bottom, 8)
+            .padding(.vertical, 8)
 
             dividerLine
 
             HStack {
-                Label("Varsayılan Ses & Altyazı", systemImage: "captions.bubble")
+                Label("Varsayılan Ses ve Altyazı", systemImage: "captions.bubble")
                     .font(PrismTypography.titleMedium)
                     .foregroundStyle(PrismColors.textPrimary)
                 Spacer()
@@ -425,9 +418,116 @@ public struct SettingsView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+        }
+    }
+
+    private var appearancePrivacySection: some View {
+        groupedSection(title: "Görünüm ve Gizlilik") {
+            HStack {
+                Label("Arayüz Hareketleri", systemImage: "sparkles")
+                    .font(PrismTypography.titleMedium)
+                    .foregroundStyle(PrismColors.textPrimary)
+                Spacer()
+                Picker("", selection: $calmMotionOnly) {
+                    Text("Akıcı").tag(false)
+                    Text("Sade").tag(true)
+                }
+                .tint(PrismColors.textSecondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
 
             dividerLine
 
+            Toggle(
+                isOn: Binding(
+                    get: { childLockEnabled },
+                    set: { newValue in
+                        if !newValue {
+                            childLockEnabled = false
+                        } else if !childLockEnabled {
+                            Task { @MainActor in
+                                let ok = await BiometricAuthService().authenticate()
+                                if ok {
+                                    onChildLockAuthenticated()
+                                    childLockEnabled = true
+                                } else {
+                                    statusAlertMessage = "Biyometrik doğrulama tamamlanmadığı için Çocuk Kilidi açılmadı."
+                                }
+                            }
+                        }
+                    }
+                )
+            ) {
+                Label("Face ID / Çocuk Kilidi", systemImage: "lock.shield")
+                    .font(PrismTypography.titleMedium)
+                    .foregroundStyle(PrismColors.textPrimary)
+            }
+            .tint(PrismColors.primaryContainer)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+    }
+
+    private var storageAndBackupSection: some View {
+        groupedSection(title: "Depolama ve Yedek") {
+            HStack {
+                Label("TMDB ve Afiş Önbelleği", systemImage: "photo.stack")
+                    .font(PrismTypography.titleMedium)
+                    .foregroundStyle(PrismColors.textPrimary)
+                Spacer()
+                Text(archiveVM.formattedBytes(mediaCacheBytes))
+                    .font(PrismTypography.monoBadge)
+                    .foregroundStyle(PrismColors.textSecondary)
+                Button("Temizle") {
+                    Task {
+                        await ImageCacheManager.shared.clearCache()
+                        await TMDBService.shared.clearAllCache()
+                        let diskBytes = await ImageCacheManager.shared.diskCacheSizeBytes()
+                        mediaCacheBytes = diskBytes + TMDBService.diskCacheSizeBytes()
+                    }
+                }
+                .font(PrismTypography.labelSmall)
+                .foregroundStyle(PrismColors.primaryAccent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            dividerLine
+
+            Button {
+                do {
+                    let data = try backupService.exportBackup(includeSecrets: includeSecretsInBackup)
+                    exportDocument = PrismBackupDocument(data: data)
+                    isExportBackupOpen = true
+                } catch {
+                    statusAlertMessage = error.localizedDescription
+                }
+            } label: {
+                HStack {
+                    Label("Profil ve Liste Yedeği", systemImage: "square.and.arrow.up")
+                        .font(PrismTypography.titleMedium)
+                        .foregroundStyle(PrismColors.textPrimary)
+                    Spacer()
+                    Text("Dışa Aktar")
+                        .font(PrismTypography.labelMedium)
+                        .foregroundStyle(PrismColors.primaryAccent)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(PrismColors.textMuted)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var advancedSettingsSection: some View {
+        groupedSection(title: "Gelişmiş") {
             HStack {
                 Label("User-Agent", systemImage: "network")
                     .font(PrismTypography.titleMedium)
@@ -545,78 +645,9 @@ public struct SettingsView: View {
                 .padding(.vertical, 12)
             }
             .buttonStyle(.plain)
-        }
-        .onAppear {
-            selectedUserAgentPreset = NetworkConfig.currentPreset
-            customUserAgentInput = NetworkConfig.rawStoredUserAgent
-            if let source = playlistVM.activeSource, source.sourceType == .xtreamCodes {
-                xtreamLiveFormatRaw = source.xtreamLiveFormat.rawValue
-            }
-        }
-        .onChange(of: xtreamLiveFormatRaw) { _, newValue in
-            if let source = playlistVM.activeSource,
-               source.sourceType == .xtreamCodes,
-               let format = XtreamLiveFormat(rawValue: newValue),
-               source.xtreamLiveFormat != format {
-                playlistVM.updateSource(source, name: source.name, liveFormat: format, refreshCatalog: true) {
-                    onSourceUpdated()
-                }
-            }
-        }
-        .onChange(of: epgTimeShiftHours) { _, _ in
-            playlistVM.refreshEPGForActiveSource {
-                Task {
-                    await channelListVM?.refreshLiveEPG()
-                }
-            }
-        }
-    }
-
-    private var appearancePrivacySection: some View {
-        groupedSection(title: "Görünüm ve Gizlilik") {
-            Toggle(isOn: $calmMotionOnly) {
-                Label("Sade Hareketler", systemImage: "sparkles")
-                    .font(PrismTypography.titleMedium)
-                    .foregroundStyle(PrismColors.textPrimary)
-            }
-            .tint(PrismColors.primaryContainer)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
 
             dividerLine
 
-            Toggle(
-                isOn: Binding(
-                    get: { childLockEnabled },
-                    set: { newValue in
-                        if !newValue {
-                            childLockEnabled = false
-                        } else if !childLockEnabled {
-                            Task { @MainActor in
-                                let ok = await BiometricAuthService().authenticate()
-                                if ok {
-                                    onChildLockAuthenticated()
-                                    childLockEnabled = true
-                                } else {
-                                    statusAlertMessage = "Biyometrik doğrulama tamamlanmadığı için Çocuk Kilidi açılmadı."
-                                }
-                            }
-                        }
-                    }
-                )
-            ) {
-                Label("Çocuk Kilidi", systemImage: "lock.shield")
-                    .font(PrismTypography.titleMedium)
-                    .foregroundStyle(PrismColors.textPrimary)
-            }
-            .tint(PrismColors.primaryContainer)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-        }
-    }
-
-    private var storageAndBackupSection: some View {
-        groupedSection(title: "Depolama ve Yedek") {
             Toggle(isOn: $wifiOnlyDownloads) {
                 Label("Yalnızca Wi-Fi ile İndir", systemImage: "wifi")
                     .font(PrismTypography.titleMedium)
@@ -690,31 +721,6 @@ public struct SettingsView: View {
             dividerLine
 
             Button {
-                do {
-                    let data = try backupService.exportBackup(includeSecrets: includeSecretsInBackup)
-                    exportDocument = PrismBackupDocument(data: data)
-                    isExportBackupOpen = true
-                } catch {
-                    statusAlertMessage = error.localizedDescription
-                }
-            } label: {
-                HStack {
-                    Label("Profil ve Liste Yedeği (Dışa Aktar)", systemImage: "square.and.arrow.up")
-                        .font(PrismTypography.titleMedium)
-                        .foregroundStyle(PrismColors.primaryAccent)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(PrismColors.textMuted)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-            }
-            .buttonStyle(.plain)
-
-            dividerLine
-
-            Button {
                 isImportBackupOpen = true
             } label: {
                 HStack {
@@ -778,30 +784,6 @@ public struct SettingsView: View {
                 Button("Şimdi") {
                     if backupService.performAutoBackupIfNeeded(force: true) {
                         lastAutoBackupDate = BackupService.lastAutoBackupDate
-                    }
-                }
-                .font(PrismTypography.labelSmall)
-                .foregroundStyle(PrismColors.primaryAccent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-
-            dividerLine
-
-            HStack {
-                Label("TMDB ve Afiş Önbelleği (\(archiveVM.formattedBytes(mediaCacheBytes)))", systemImage: "photo.stack")
-                    .font(PrismTypography.titleMedium)
-                    .foregroundStyle(PrismColors.textPrimary)
-                Spacer()
-                Button("Temizle") {
-                    Task {
-                        await ImageCacheManager.shared.clearCache()
-                        await TMDBService.shared.clearAllCache()
-                        let diskBytes = await ImageCacheManager.shared.diskCacheSizeBytes()
-                        mediaCacheBytes = diskBytes + TMDBService.diskCacheSizeBytes()
                     }
                 }
                 .font(PrismTypography.labelSmall)
@@ -894,6 +876,11 @@ public struct SettingsView: View {
             .padding(.vertical, 10)
         }
         .onAppear {
+            selectedUserAgentPreset = NetworkConfig.currentPreset
+            customUserAgentInput = NetworkConfig.rawStoredUserAgent
+            if let source = playlistVM.activeSource, source.sourceType == .xtreamCodes {
+                xtreamLiveFormatRaw = source.xtreamLiveFormat.rawValue
+            }
             let stored = KeychainHelper.loadSecret(account: TMDBService.apiKeyAccount) ?? ""
             tmdbKeyInput = stored
             tmdbSavedBadge = !stored.isEmpty
@@ -901,6 +888,23 @@ public struct SettingsView: View {
             Task {
                 let diskBytes = await ImageCacheManager.shared.diskCacheSizeBytes()
                 mediaCacheBytes = diskBytes + TMDBService.diskCacheSizeBytes()
+            }
+        }
+        .onChange(of: xtreamLiveFormatRaw) { _, newValue in
+            if let source = playlistVM.activeSource,
+               source.sourceType == .xtreamCodes,
+               let format = XtreamLiveFormat(rawValue: newValue),
+               source.xtreamLiveFormat != format {
+                playlistVM.updateSource(source, name: source.name, liveFormat: format, refreshCatalog: true) {
+                    onSourceUpdated()
+                }
+            }
+        }
+        .onChange(of: epgTimeShiftHours) { _, _ in
+            playlistVM.refreshEPGForActiveSource {
+                Task {
+                    await channelListVM?.refreshLiveEPG()
+                }
             }
         }
         .confirmationDialog("Tüm İndirmeleri Temizle", isPresented: $isClearDownloadsConfirmOpen) {
@@ -916,8 +920,8 @@ public struct SettingsView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(PrismTypography.labelSmall)
+            Text(title)
+                .font(PrismTypography.labelMedium)
                 .foregroundStyle(PrismColors.textSecondary)
                 .padding(.horizontal, 4)
 

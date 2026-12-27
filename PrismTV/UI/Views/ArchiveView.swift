@@ -195,7 +195,8 @@ public struct ArchiveView: View {
                         PrismPosterArtwork(
                             urlString: record.posterURLString,
                             title: record.title,
-                            cornerRadius: PrismRadii.sm
+                            cornerRadius: PrismRadii.sm,
+                            showsMonogram: false
                         )
                         .frame(width: 96, height: 54)
 
@@ -368,7 +369,7 @@ public struct ArchiveView: View {
 
                                 Text("\(viewModel.formattedBytes(group.totalBytes)) · Çevrimdışı Hazır")
                                     .font(PrismTypography.monoBadge)
-                                    .foregroundStyle(PrismColors.primaryAccent)
+                                    .foregroundStyle(PrismColors.textSecondary)
                             }
 
                             Spacer()
@@ -421,11 +422,18 @@ public struct ArchiveView: View {
                                 )
                                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
 
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(PrismColors.primaryAccent)
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Color.white)
                                     .frame(width: 24, height: 24)
-                                    .background(Circle().fill(PrismColors.oledBlack.opacity(0.75)))
+                                    .background(
+                                        Circle()
+                                            .fill(PrismColors.oledBlack.opacity(0.65))
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+                                            )
+                                    )
                                     .padding(6)
                             }
 
